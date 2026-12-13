@@ -15,9 +15,17 @@ DEMO = REPO / 'examples' / 'booking'
 class DistributionTests(unittest.TestCase):
     def test_optional_runner_template_checks_its_host_architecture(self):
         template=(PACKAGE/'ci/manual-validation.yml').read_text()
-        self.assertIn('runs-on: macos-15',template)
-        self.assertIn('test "$(uname -m)" = arm64',template)
-        self.assertIn('platform.machine() == "arm64"',template)
+        for runner, arch, target in [('macos-15','arm64','macos-arm64'),
+                                     ('macos-15-intel','x64','macos-x86_64'),
+                                     ('ubuntu-24.04','x64','linux-x86_64'),
+                                     ('ubuntu-24.04-arm','arm64','linux-arm64')]:
+            self.assertIn(f'runner: {runner}, arch: {arch}, target: {target}', template)
+            self.assertTrue((PACKAGE / f'requirements-{target}.lock').is_file())
+        self.assertIn('d["target"] == "${{ matrix.target }}"', template)
+        self.assertIn('runs-on: windows-2025', template)
+        self.assertIn('discover -s feature-atlas/windows', template)
+        self.assertIn('workflow_dispatch:', template)
+        self.assertNotIn('pull_request:', template)
 
     def test_native_engine_is_the_repositorys_original(self):
         original = REPO / 'scripts' / 'map.py'

@@ -238,6 +238,18 @@ pre {
   tab-size: 2;
 }
 .print-json { display: none; }
+.overview { margin: 18px 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); }
+.overview div { border-inline-start: 3px solid var(--accent); padding: 6px 12px; }
+.overview strong { display: block; font: 550 25px/1.3 var(--mono); }
+.overview span { color: var(--muted); font-size: 14px; }
+.overview .needs-review { border-color: #ad571c; color: #874614; }
+.summary-item { padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.summary-item p { margin: 4px 0; }
+.summary-item code { color: var(--accent); overflow-wrap: anywhere; }
+.summary-item span { color: var(--muted); }
+.summary-item details { margin: 8px 0; }
+@media (min-width: 1100px) { .summary-item .fields .field { grid-template-columns: minmax(100px,24%) minmax(0,1fr); } }
+
 @media (max-width: 1050px) {
   .metadata-grid, .evidence-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .content { padding-inline: 32px; }
@@ -340,9 +352,70 @@ def _inspect(value, key=None):
     return '<code>' + _json(value) + '</code>'
 
 
+_ISSUES = {
+    "line_changed": "تغيّر موضع الدالة",
+    "stale_primary": "اختلف المصدر الأساسي عن ملف الربط",
+    "missing_source": "ملف المصدر مفقود",
+    "unindexed_target": "الملف غير مفهرس ضمن النطاق",
+    "ambiguous_symbol": "تطابق أكثر من رمز",
+    "no_symbols_in_scope": "لا توجد رموز مفهرسة",
+    "outside_scope": "المصدر خارج النطاق",
+    "symbol_not_found_in_scope": "تعذّر تحديد الرمز",
+    "no_imported_results": "لا توجد نتائج اختبارات مستوردة",
+    "reported_failure": "فشل اختبار وفق التقرير",
+    "reported_skip": "اختبار متجاوز وفق التقرير",
+}
+_ACTIONS = {
+    "rerun_failed": "أعد فحص الاختبار الفاشل",
+    "review_skipped": "راجع الاختبار المتجاوز",
+    "design_regression_test": "راجع التغطية وصمّم اختباراً عند الحاجة",
+    "inspect_linked_tests": "راجع ملفات الاختبار المرتبطة",
+    "rerun_reported": "راجع الاختبارات الواردة في التقرير",
+}
+
+
+def _health_result(result):
+    counts = result.get('counts',{})
+    cards = [('features','كل الميزات'), ('planned','ضمن الخطة'), ('missing_source','مصادر مفقودة'),
+             ('line_changed','تغيّر موضع الدالة'), ('reported_failure','ميزات لها اختبار فاشل')]
+    parts = ['<div class="overview" dir="rtl" lang="ar">']
+    for key,label in cards:
+        count = counts.get(key,0)
+        mark = ' class="needs-review"' if count and key not in ('features','planned') else ''
+        parts.append('<div' + mark + '><strong>' + escape(str(count)) + '</strong><span>' + label + '</span></div>')
+    parts.append('</div>')
+    if result.get('comparison'):
+        parts.append('<details><summary>Compare snapshots / مقارنة التغييرات</summary>' +
+                     _inspect(result['comparison']) + '</details>')
+    parts.append('<p dir="rtl" lang="ar">أولوية المراجعة للروابط المعطّلة والاختبارات الفاشلة. غياب نتيجة مستوردة لا يعني غياب الاختبار.</p>')
+    for row in result['features']:
+        notes = [_ISSUES.get(k, k) for k in row['issues']]
+        if row.get('status')=='planned':
+            notes.insert(0, 'ميزة مخطّطة')
+        parts.append('<div class="summary-item"><code>' + escape(row['feature']) +
+                     '</code><span dir="auto"> · ' + escape(row.get('title','')) + '</span><p lang="ar" dir="rtl">' + escape(' · '.join(notes) or 'لم تظهر مشكلة في النطاق المحدد') +
+                     '</p><details><summary>Targets / تفاصيل الربط</summary>' + _inspect(row) + '</details></div>')
+    if result.get('next_offset') is not None:
+        parts.append('<p dir="rtl">توجد نتائج إضافية. استخدم <code dir="ltr">--offset ' +
+                     escape(str(result['next_offset'])) + '</code></p>')
+    if result.get('unmatched_bindings'):
+        parts.append('<p dir="rtl">روابط تتطلب مراجعة</p>' + _inspect(result['unmatched_bindings']))
+    plan = result.get('test_plan',{})
+    if plan.get('recommendations'):
+        parts.append('<div class="section-heading"><h2>Test plan</h2><span dir="rtl" lang="ar">اختبارات مقترحة</span></div>')
+        for rec in plan['recommendations']:
+            parts.append('<div class="summary-item"><code>' + escape(rec['feature']) +
+                         '</code><p dir="rtl" lang="ar">' + escape(_ACTIONS.get(rec['action'],rec['action'])) +
+                         '</p><details><summary>Suggestions / التفاصيل</summary>' + _inspect(rec) + '</details></div>')
+    parts.append('<details><summary>All counts / كل الأعداد</summary>' + _inspect(counts) + '</details>')
+    return ''.join(parts)
+
+
 def _inspect_result(result):
     if not isinstance(result, dict):
         return _inspect(result)
+    if result.get('kind')=='health' and isinstance(result.get('features'),list):
+        return _health_result(result)
     # Put the selected record and its binding before larger relation collections.
     leading = [key for key in ('product', 'evidence') if key in result]
     order = leading + [key for key in result if key not in leading]
@@ -370,6 +443,8 @@ def render_html(document: dict) -> str:
     result = document.get('result')
     product = result.get('product') if isinstance(result, dict) else None
     title = product.get('title') if isinstance(product, dict) else None
+    if isinstance(result, dict) and result.get('kind')=='health':
+        title = 'صحة خريطة الميزات'
     style_hash = base64.b64encode(hashlib.sha256(_CSS.encode('utf-8')).digest()).decode('ascii')
     policy = ("default-src 'none'; script-src 'none'; object-src 'none'; "
               "img-src 'none'; font-src 'none'; connect-src 'none'; "

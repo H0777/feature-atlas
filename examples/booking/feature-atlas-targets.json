@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "bindings": [
+    {"feature":"confirm-booking","file":"src/booking.py","label":"confirm_booking()","kind":"callable","line":3},
+    {"feature":"confirm-booking","file":"src/notices.py","label":"send_notice()","kind":"callable","line":1},
+    {"feature":"notice-delivery","file":"src/notices.py","label":"send_notice()","kind":"callable","line":1}
+  ]
+}

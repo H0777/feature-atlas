@@ -1,64 +1,155 @@
-# Feature Atlas: من الميزة إلى الكود وبالعكس
+# دليل Feature Atlas 0.3.0
 
-[English](../README.md) · [مثال الحجز](../../examples/booking/) · [دليل الخارطة](../../README.ar.md)
+ابدأ من مجلد المشروع المصرّح لك بفحصه. خريطة Markdown تسجل قرارات المنتج، والفهرس يصف علاقات الكود داخل النطاق المحدد. تبقى نتائج الاختبار المستوردة منفصلة عن الاثنين. وجود علاقة بين دالتين لا يثبت أن التطبيق يعمل.
 
-إذا سؤالك «شنو قررنا؟»، ملف Markdown هو المرجع. إذا سؤالك «وين الكود المرتبط بهذا القرار؟» أو «شنو ممكن يتأثر إذا غيّرنا ملفاً؟»، استخدم `trace` أو `impact`. الأداة تقرأ المصدر المحدد وما تشغّله. لا الرسم ولا وجود دالة بالملف يغنيان عن اختبار السلوك.
-
-## التثبيت
-
-تحليل المصدر في هذه النسخة مخصص لـ **macOS على Apple Silicon مع CPython 3.14**. خارطة الميزات الأصلية تبقى متاحة بـPython 3.9+ ومن دون هذه الحزم. من جذر نسخة موثوقة من هذا المستودع، وليس من التطبيق المراد فحصه:
+## فحص التثبيت
 
 ```sh
-python3.14 -m venv feature-atlas/venv
-feature-atlas/venv/bin/python -Im pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --no-deps --require-hashes -r feature-atlas/requirements-macos-arm64.lock
-ATLAS="$(pwd -P)/feature-atlas/bin/feature-atlas"
-DEMO="$(pwd -P)/examples/booking"
+feature-atlas --version
+feature-atlas doctor
 ```
 
-التنزيل يحتاج إنترنت مرة واحدة؛ التحليل نفسه محلي. استخدم بناء Python الاعتيادي (GIL)، وليس `3.14t`. الحزم مخصّصة للجزء البنيوي فقط، وليست تثبيت كل وظائف Graphify. لذلك قد يُظهر `pip check` تبعيات غير مثبّتة لحزمة Graphify الكاملة؛ للتحقق من Atlas شغّل اختبارات المستودع. احتفظ بالمستودع كاملاً: Atlas يستخدم `scripts/map.py` الأصلي برابط نسبي. إذا نقلت المستودع، أعد إنشاء البيئة الافتراضية.
+يعرض `doctor` إصدار المهارة والمحرك وحالة Python والمكتبات وتوفر محلّل Dart. يخرج برمز غير صفري عند فشل فحص أساسي. افحص `failed` قبل الاعتماد على النتائج. هذا الفحص لا يفتح مشاريعك.
 
-## جرّب مثال الحجز بلا كتابة
+## التثبيت على جهاز جديد
 
-```sh
-"$ATLAS" check --root "$DEMO"
-"$ATLAS" search --root "$DEMO" --query 'تأكيد' --scope src
-"$ATLAS" trace --root "$DEMO" --feature confirm-booking --scope src --mermaid
-"$ATLAS" impact --root "$DEMO" --file src/notices.py --scope src
-"$ATLAS" trace --root "$DEMO" --feature confirm-booking --scope src --bindings feature-atlas-symbols.json --format html
-```
+استخدم نسخة موثوقة من الحزمة في مجلد منفصل عن التطبيق المراد فحصه. شغّل أوامر التثبيت من جذر الحزمة. إذا كان `feature-atlas doctor` يعرض الإصدار الصحيح و`ok: true`، فيمكنك الانتقال إلى مثال الحجز مباشرة.
 
-`check` يعرض المشروع `atlas-demo` والمراجعة `3`. في `trace` تشوف `confirm_booking()` في `src/booking.py:3` تستدعي `send_notice()` في `src/notices.py:1`. أما `impact` فيجاوب بثلاث طبقات:
-
-| النتيجة | ليش ظهرت؟ |
+| النظام | متطلبات المحرّك |
 | --- | --- |
-| `notice-delivery` مباشرة | سجل الميزة يسمّي `src/notices.py`. |
-| `confirm-booking` على بُعد علاقة كود | دالة الحجز تستدعي دالة الإشعار. |
-| `reminder-plan` تابعة بالمنتج فقط | مقترح مرتبط بالحجز؛ ما عنده دليل تنفيذ. |
+| macOS على Apple Silicon أو Intel | CPython 3.14 بمعمارية 64 بت مع GIL وvenv وensurepip وعزل macOS |
+| Linux على ARM64 أو x86_64 | نسخة Python نفسها مع glibc 2.17 أو أحدث وlibseccomp.so.2 وتفعيل [Landlock ABI 3 أو أحدث](https://docs.kernel.org/userspace-api/landlock.html) |
+| Windows 10 أو 11 | Python 3.9 أو أحدث على Windows وتوزيعة [WSL 2](https://learn.microsoft.com/windows/wsl/install) بحساب عادي تستوفي متطلبات Linux |
 
-ماكو إشعار حقيقي ينرسل في المثال. يبقى `acceptance_proven: false`. الرسم الاختياري يرجع داخل `result.mermaid` في JSON، وما ينكتب ملف داخل المشروع.
+### macOS وLinux
 
-## تغييرات Git والرموز الدقيقة
+فكّ حزمة `tar.gz` مع حفظ الروابط الرمزية وصلاحيات التشغيل. تتيح حزمة `libseccomp2` المكتبة المطلوبة على Debian وUbuntu. استخدم حسابك العادي.
 
-في **نسخة Git مأذونة جذرها هو `--root` نفسه**، استعمل `impact --root DIR --scope src --diff BASE..HEAD`. يقرأ فرق commitين محليين، وما يجيب شيئاً من الشبكة ولا ينفذ المصدر. يقارن بايتات ملفات النطاق المحدد مع شجرة `HEAD` ببصمة محلية، من دون `git status` أو مرشحات Git؛ أي اختلاف يُرفض. لا تغيّر الملفات أثناء الاستعلام لأن التحقق المتكرر ما يخلّي العملية ذرّية. الملفات خارج النطاق تُعدّ فقط وما تنعرض أسماؤها؛ تابع `excluded_changed_path_count` و`omitted_file_count`. عند حذف ملف أو إعادة تسميته، الرسم الحالي ما يحتوي تاريخ علاقاته القديمة، وقد ترفض الخارطة الأصلية قراءة سجلٍ يشير لملف محذوف. الأثر هنا احتمال لا إثبات تشغيل.
+```sh
+python3.14 -IB feature-atlas/run.py install --check
+python3.14 -IB feature-atlas/run.py install --register
+python3.14 -IB feature-atlas/run.py doctor
+```
 
-الربط الأدق اختياري وبملف JSON منفصل عن الخارطة؛ [مثال الرموز](../../examples/booking/feature-atlas-symbols.json) يحدد `feature` و`file` و`label` و`kind` و`line`. مرّره بـ`--bindings feature-atlas-symbols.json` إلى `trace` أو `impact` مع `--scope`. إذا ما طابق الرمز بدقة، تظهر `symbol_not_found_in_scope` ولا تتحول النتيجة بصمت إلى كل رموز الملف. للاستعلام العكسي: `impact --root "$DEMO" --file src/booking.py --symbol 'confirm_booking()' --line 3 --scope src --bindings feature-atlas-symbols.json`. تغيير ملف كامل لا يثبت أي دالة منه تغير سلوكها.
+خيار `--register` اختياري. يربط الأمر في `~/.local/bin` وملفي المهارة في `~/.agents/skills/feature-atlas`، ويرفض استبدال ملفات مختلفة موجودة مسبقاً. إذا لم تستخدم هذا الخيار، شغّل `./feature-atlas/bin/feature-atlas` من جذر الحزمة. إذا فعّلته، تأكد من وجود `~/.local/bin` في PATH.
 
-## دليل الاختبار والتقرير
+### Windows عبر PowerShell
 
-`--test-results relative/report.json` خيار صريح لـ`trace` و`impact` فقط مع `--scope`. ملف التقرير JSON محلي واحد محدود؛ يأخذ `version: 1` و`scope_fingerprint` و`checkout_id` المطابقين لنتيجة `index` الحديثة على نفس النسخة والنطاق، وقائمة `runs` كل عنصر فيها `feature`, `test`, `status` (`passed` أو `failed` أو `skipped`), `file`. الأداة **ما تشغّل الاختبارات ولا تتحقق من صدق التقرير**؛ حتى إذا مكتوب `passed` يبقى `acceptance_proven: false`. نتائج `impact --diff` تحسب الملفات المتغيرة المختارة كلها حتى لو `--limit` أخفى بعض صفوف العرض. `--limit` يختصر عرض الأثر، **لكن `test_evidence.features` يعرض كل نتائج التقرير ذات الصلة (حدّ التقرير 500 نتيجة)** حتى ما ينخفي فشل؛ والمرشح غير المربوط برمز يبقى احتمالًا، مو ربطًا دقيقًا. النتائج الصفرية والـskipped تظهر مستقلة ولا تعني نجاح كل الاختبارات. لا تضع بيانات حساسة بأسماء الاختبارات أو تشارك التقرير من دون مراجعة.
+فكّ حزمة ZIP على Windows. استخدم `wsl.exe --list --verbose` لمعرفة اسم التوزيعة وإصدارها. استبدل Ubuntu باسم توزيعتك أو احذف `--distro Ubuntu` لاستخدام التوزيعة الافتراضية. يحتاج الضيف إلى `/usr/bin/python3` من الإصدار 3.9 فأحدث وإلى `python3.14` في `/usr/bin` أو `/usr/local/bin`.
 
-JSON هو إخراج stdout الافتراضي؛ `--format html` لـ`trace` و`impact` يعرض HTML محليًا مع ترميز النصوص ومنع السكربتات، ولا يكتب ملفًا تلقائياً. [قالب CI الاختياري](../ci/manual-validation.yml) غير مفعل، ولا يُنسخ إلى `.github/workflows/` إلا بقرار المالك، ويختبر fixtures اصطناعية فقط على منصة macOS المحددة.
+```powershell
+py -3 -IB .\feature-atlas\run.py --distro Ubuntu install --check
+py -3 -IB .\feature-atlas\run.py --distro Ubuntu install
+py -3 -IB .\feature-atlas\run.py --distro Ubuntu doctor
+py -3 -IB .\feature-atlas\run.py --distro Ubuntu trace --root '.\examples\booking' --scope src --feature confirm-booking
+```
 
-## على مشروعك
+يشغّل Windows المحرّك في مجلد خاص داخل WSL 2. يمكنك تحديد المشروع بمسار مثل `C:\Projects\Booking` أو مسار Linux مطلق. إذا رفض نظام ملفات القرص المشترك عمليات القفل أو التحقّق من المسارات، استخدم نسخة المشروع داخل نظام ملفات Linux. مرّر المسارات التابعة للمشروع بصيغة `src/notices.py`. يظل تسجيل المهارة في أدوات Windows يدوياً. استخدم ملفّي `SKILL.md` و`references/usage-ar.md` معاً وحدّد للمساعد المسار الموثوق للمشغّل.
 
-- حدّد **جذر نسخة فعلية بلا روابط رمزية** بـ`--root`، ثم اختر ملفات أو مجلدات الكود المأذونة بـ`--scope` (قابل للتكرار). لا تفهرس مجلد المستخدم أو بيانات العملاء أو الرفع أو النسخ الاحتياطية. استخدم مشغّل الأداة الموثوق، مو برنامجاً يقدمه المشروع المفحوص.
-- `index` يشتغل من دون إنشاء خارطة. للاستعلام عن خارطة موجودة، مرّر `--project ID --map relative/file.md`. أو اتفق مع الفريق على ملف `feature-atlas.json` في جذر المشروع، مثلاً `{"version":1,"project":"demo","map":"FEATURES.md"}`. `search` و`trace` بلا `--scope` لا يفحصان الكود؛ هذا مو دليل على عدم وجوده.
-- `--limit` يحدد عدد نتائج الأثر المعروضة؛ لا يقتطع `test_evidence.features` المستوردة كما هو موضح أعلاه. الكاش المحلي في `~/.cache/feature-atlas/v1/` يعيد استخدام الفهرس إذا لم تتغيّر مدخلاته. البرامج التي تعمل بنفس حساب الجهاز تتشارك صلاحيات ذلك الحساب. قد تبقى نسخة مصدر مؤقتة خاصة بعد انقطاع العملية حتى أول استعلام لنفس المشروع والنطاق.
-- `graph.rebuild_strategy` يوضح `verified_cache_reuse` أو `full_scope`. **الفهرسة التفاضلية للملفات ما اننفذت بعد**؛ تغيير ملف واحد يعيد استخراج النطاق كله للمحافظة على علاقات الملفات. الاختبار الاصطناعي يقارن الناتج بإعادة بناء مستقلة، وليس ادعاء تسريع. Linux وWindows غير متحققين بهالإصدار، فلا نعلن دعمهم.
-- يدعم التحليل Python وJavaScript/TypeScript وGo وRust وSwift وKotlin. تحليل Dart بنيوي بالتعابير النمطية، مو Dart AST. احتفظ بتحذيرات المحلل سواء بُني الفهرس الآن أو أُعيد استعماله. الحد 64 نطاقاً و1,000 ملف، و1 MiB للملف و16 MiB للمجموع؛ إذا تجاوزتها اختر نطاقاً أصغر.
+### التحقق والتشغيل دون إنترنت
 
-## للكاتب المخوّل فقط
+يختار المثبّت ملف الاعتماد وفق النظام والمعالج ويتحقق من بصمات الحزم ويجرّب تتبّع الحجز. يحتاج التثبيت الأول إلى PyPI، أو مرّر `--wheelhouse DIR` بعد `install` إذا كانت لديك الحزم الموافقة لملف القفل. يحتاج Windows حزم Linux الخاصة بمعمارية التوزيعة. لا يتطلب التحليل اتصالاً بالشبكة. تحتاج مقارنة التغييرات إلى Git، ويُبنى محلّل Dart الدلالي الاختياري على نظام تشغيل المحرّك نفسه.
 
-قبل `init` أو `apply` أو `sync`، اقرأ الـMarkdown ونتيجة `read` لنفس المشروع والنسخة ومسار الخارطة. استعمل قيمة `token` الجديدة مع `--writer-approved --expect TOKEN`. هذا الخيار يقرّ بأن عندك صلاحية مسبقة، ما يمنحها. لا تستخدم `missing` أو `map_digest` أو رمز أداة الخريطة الأصلية بدل رمز Atlas.
+يعرض `doctor` في `target` النظام والمعالج، وفي `sandbox_detail` نتيجة اختبار العزل داخل عملية مؤقتة. إذا فشل الاختبار، استخدم نظاماً يوفّر العزل المطلوب. تعمل أداة Markdown المستقلة `scripts/map.py` مع Python 3.9 أو أحدث دون محرّك التحليل.
 
-`apply` يحفظ سجل المنتج فقط. `sync` يأخذ سجلاً كاملاً على stdin؛ حافظ على الروابط المطلوبة. إذا حالته `source`، مرّر نطاقاً يتضمن ملف الدليل. إذا ظهر `scope_changed_after_write`، فالخارطة انحفظت وتحققت الأداة منها لكن دليل الكود لم يتأكد بعدها: تأكد من المجلد وأعد `trace`، **لا تكرر الكتابة**. لا تستخدم `apply` لتجاوز فشل التحليل ولا تمسح قفل كاتب آخر. افحص المراجعة النهائية بـ`check`.
+## مثال الحجز على جهاز التثبيت
+
+```sh
+DEMO="$HOME/.hermes/local-tools/feature-atlas/examples/booking"
+feature-atlas check --root "$DEMO"
+feature-atlas trace --root "$DEMO" --feature confirm-booking --scope src --bindings feature-atlas-symbols.json --mermaid
+feature-atlas impact --root "$DEMO" --file src/notices.py --scope src --depth 3
+feature-atlas health --root "$DEMO" --scope src --bindings feature-atlas-symbols.json --format html
+```
+
+في نسخة المستودع استخدم `examples/booking` مكان متغير `DEMO` ومشغّل `./feature-atlas/bin/feature-atlas` من جذرها. يتتبّع المثال استدعاء `confirm_booking()` لدالة `send_notice()`. يظهر `notice-delivery` مباشرة، ثم `confirm-booking` على بعد علاقة واحدة. يبقى `reminder-plan` مقترحاً مرتبطاً بالحجز في الخريطة فقط. لا يرسل المثال أي إشعار حقيقي.
+
+## مشروعك
+
+راجع دليل المشروع أولاً. حدّد `--root` كمسار فعلي بلا روابط رمزية. اختر ملفات أو مجلدات الكود المسموح بها عبر `--scope`، وكرّر الخيار عند الحاجة. استبعد مجلد المستخدم وبيانات العملاء والنسخ الاحتياطية وملفات الأسرار. لا تُنشئ خريطة إضافية لمشروع عنده خريطة بالفعل.
+
+```sh
+feature-atlas index --root "$PWD" --scope src
+feature-atlas read --root "$PWD" --project demo --map FEATURES.md
+feature-atlas search --root "$PWD" --project demo --map FEATURES.md --query 'حجز' --scope src
+```
+
+يمكن استعمال `index` دون خريطة. لو كان عندكم ملف `feature-atlas.json` معتمد في جذر المشروع، مثلاً `{"version":1,"project":"demo","map":"FEATURES.md"}`، لا تحتاج تكرار `--project` و`--map`. الأمثلة التالية تفترض وجود هذا الملف. البحث والتتبّع دون نطاق يقرآن الخريطة فقط.
+
+## فحص الروابط ومقارنة التغييرات
+
+```sh
+feature-atlas health --root "$PWD" --scope src --bindings feature-atlas-symbols.json
+feature-atlas health --root "$PWD" --scope src --limit 20 --offset 0
+```
+
+افحص `counts` لجميع الميزات و`features` للصفحة الحالية. يعني `missing_source` أن الملف الأساسي مفقود. يعني `outside_scope` أن الملف خارج النطاق، و`unindexed_target` أن المحلّل لم يفهرسه. يشير `line_changed` إلى تطابق الاسم والنوع في موضع آخر. افحص `suggested_line` يدوياً قبل تعديل الربط. عند التباس الأسماء لا تعتمد أي ربط تلقائي. `unmatched_bindings` يبيّن تعارض ملف الرموز مع الخريطة.
+
+لحفظ حالة سابقة في ملف جديد داخل المشروع بموافقة صاحبه، ثم مقارنتها بعد التعديل، استخدم نفس المجلد ومحرك التحليل والملفات المختارة وخيارات الربط. لا ترفع ملف المقارنة إلى المستودع تلقائياً.
+
+```sh
+( set -C; umask 077; feature-atlas health --root "$PWD" --scope src --snapshot > before.json )
+feature-atlas health --root "$PWD" --scope src --baseline before.json
+```
+
+تضم اللقطة معرّفات الميزات والبصمات والحالات دون نص المصدر أو رمز الكتابة. يبين `comparison` الميزات المضافة والمحذوفة وتغييرات السجلات والمصادر والاختبارات. تبقى اللقطة معلومة محلية يقدّمها المستخدم. غياب تقرير حديث لا يثبت زوال فشل سابق.
+
+## ربط الميزة بملفات ودوال
+
+يظل الإصدار 1 مقبولاً لربط رمز بالملف الأساسي. الإصدار 2 يسمح بتكرار معرّف الميزة لعدة دوال أو ملفات. ضع ملف الربط في جذر المشروع ومرّره صراحةً عبر `--bindings`. يبقى المصدر الأساسي مشمولاً إن لم يرد في القائمة. يخضع الملف لحد 500 صف و64 KiB.
+
+```json
+{"version":2,"bindings":[
+  {"feature":"confirm-booking","file":"src/booking.py","label":"confirm_booking()","kind":"callable","line":3},
+  {"feature":"confirm-booking","file":"src/checkout.py"}
+]}
+```
+
+راجع الأسماء والنوع والسطر من فهرس مشروعك. ملف `src/checkout.py` توضيحي. للاستعلام عن دالة محددة استخدم `impact --file src/booking.py --symbol 'confirm_booking()' --line 3` مع النطاق وملف الربط. تظل الميزات ذات الروابط القديمة ضمن الاحتمالات باسم `stale_binding_features`. لا تُعدّ مطابقة دقيقة. احتفظ بأعداد المرشّحات الكاملة عند اختصار العرض.
+
+## تحليل الأثر واقتراح الاختبارات
+
+```sh
+feature-atlas impact --root "$PWD" --file src/notices.py --scope src --depth 3
+feature-atlas impact --root "$PWD" --diff main..HEAD --scope src --depth 2 --limit 20 --offset 0
+```
+
+- يتراوح `--depth` من 1 إلى 5. تعرض `impact_paths` مساراً قصيراً لكل ميزة مع اتجاه العلاقات ودرجة الثقة المستخرجة. يبحث المحرّك في الاتجاهين. افصل هذا الأثر المحتمل عن روابط المنتج وعن نتائج التنفيذ.
+- فرق Git يحتاج جذر المستودع ونسختين محفوظتين محلياً ونطاقاً مطابقاً لملفات `HEAD`. لا تعدّل النسخة أثناء الاستعلام. لا يسترجع الرسم الحالي علاقات الكود المحذوف. تابع `next_offset` للصفحات وراجع أعداد الملفات المستثناة والمحجوبة.
+- يرتّب `test_plan` الاختبارات الفاشلة أولاً، ثم يقترح مراجعة الاختبارات المرتبطة أو إنشاء اختبار يمنع عودة الخلل. `no_imported_results` يعني أن التقرير لا يوفّر نتائج لهذه الميزة. يمكن أن تكون الاختبارات موجودة خارج النطاق.
+- أضف `--test-results report.json` إلى `trace` أو `impact` أو `health`. استخدم `graph.fingerprint` و`map.checkout_id` من `index` لنفس النسخة والنطاق والمحلّل. الملف المحدد صراحةً يقبل 500 نتيجة بحد أقصى. لا تختصر `--limit` نتائج الاختبارات ذات الصلة حتى عندما يكون الملف خارج الصفحة الحالية. الحالات المقبولة `passed` و`failed` و`skipped`. الأداة لا تشغّل الاختبارات ولا تصادق عليها.
+
+```json
+{"version":1,"scope_fingerprint":"<fingerprint>","checkout_id":"<checkout_id>","runs":[{"feature":"confirm-booking","test":"test_confirmation","file":"src/test_booking.py","status":"failed"}]}
+```
+
+استبدل القيم المؤقتة بالبصمات الفعلية. يُطبع التقرير على المخرج القياسي بصيغة JSON أو HTML محلي بلا سكربتات عبر `--format html`. لا تشارك أسماء المشاريع ومسارات الملفات ونتائج الاختبارات خارج نطاق الصلاحية.
+
+## Dart وFlutter والفهرسة التدريجية
+
+```sh
+feature-atlas index --root "$PWD" --scope lib --dart-analyzer --dart-package booking_app
+feature-atlas impact --root "$PWD" --scope lib --file lib/app.dart --depth 2 --dart-analyzer --dart-package booking_app
+```
+
+استخدم اسم الحزمة الحقيقي عند استيراد ملفاتها بصيغة `package:booking_app/`. يمكن حذف `--dart-package` عند استخدام مسارات نسبية. محلّل Dart المحلي يربط تعريفات واستدعاءات ضمن المصادر المحددة ومكتبات SDK. قد تغيب الاستدعاءات الديناميكية أو التابعة لحزم Flutter الخارجية. من دون `--dart-analyzer` يستخدم Graphify تعابير نمطية محدودة. احتفظ بتحذيرات التحليل في كل الحالات.
+
+تتوفر الفهرسة البنيوية أيضاً لـ Python وJavaScript وTypeScript وGo وRust وSwift وKotlin. افحص `files_reused` و`files_reparsed` و`rebuild_strategy`. يعيد المحرك استخدام معلومات الملفات المؤهلة غير المتغيّرة ثم يربط النطاق من جديد. قد يحتاج إلى إعادة تحليل كاملة عند تغيّر قائمة الملفات أو ظهور تحذيرات. يعيد تحليل JavaScript وTypeScript وملفات Dart الدلالية بعد تغيّر النطاق. الحد 64 نطاقاً و1000 ملف و1 MiB للملف و16 MiB للإجمالي.
+
+الفهرس تحت `~/.cache/feature-atlas/v1/`. تتشارك البرامج التي تعمل بحساب واحد صلاحياته. قد يتبقى مجلد مؤقت بعد الانقطاع حتى الاستعلام التالي لنفس النسخة والنطاق.
+
+## إصلاح خريطة بعد نقل ملفات
+
+يواصل `read` و`trace` العمل عند فقدان ملف، ويظل `check` صارماً. راجع الاقتراحات يدوياً. يوضّح المثال معاينة نقل ملف الإشعارات إلى `src/dispatch.py` بعد التأكد من المسار.
+
+```sh
+printf '%s\n' '{"notice-delivery":"src/dispatch.py"}' | feature-atlas repair --root "$PWD" --scope src
+```
+
+لا تحفظ المعاينة شيئاً في الخريطة. مرّر معرّف كل ميزة فقدت مصدرها ومسارها البديل المفهرس. عند موافقة الكاتب المخوّل، كرّر الأمر بنفس المدخلات مع `--writer-approved --expect TOKEN` مستخدماً قيمة `token` من قراءة حديثة. يضيف المحرك مراجعة لكل سجل في عملية حفظ واحدة، ويحافظ على التاريخ والروابط. راجع ملف الرموز بشكل منفصل، ثم شغّل `check` و`health`.
+
+## كتابة السجلات
+
+اقرأ تعليمات الكاتب والخريطة الفعلية قبل `init` أو `apply` أو `sync`. كل كتابة تحتاج تفويضاً مسبقاً و`--writer-approved --expect TOKEN` من نفس أمر `read` ونفس المسار حتى عند غياب الملف. لا تستخدم `missing` أو `map_digest` أو رمز أداة الخارطة الأصلية.
+
+مرّر السجل الكامل مع الروابط المحتفظ بها على stdin. يستعمل الكاتب `sync` مع نطاق يضم ملف الدليل لحالة `source`. استعمل `apply` لسجل المنتج فقط. لا تتجاوز فشل الفهرسة. عند `scope_changed_after_write` تم حفظ الخريطة وتعذّر تأكيد الكود بعدها. افحص المسار وشغّل `trace` مجدداً دون تكرار الحفظ. راجع أي تعارض ولا تمسح قفل كاتب آخر.

@@ -1,6 +1,7 @@
 """Living map CLI acceptance; only temporary synthetic projects are written."""
 import concurrent.futures
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -11,7 +12,7 @@ import unittest
 SCRIPT=Path(__file__).resolve().with_name('map.py')
 HEADER='# Test\n\n```mermaid\nflowchart TB\n  VISIT["Visit"]\n  INBOX["Inbox"]\n```\n'
 def call(root, cmd, token=None, payload=None, project='demo', path='map.md'):
-    args=[sys.executable,str(SCRIPT),cmd,'--map',path,'--project',project]
+    args=[sys.executable,'-IB',str(SCRIPT),cmd,'--map',path,'--project',project]
     if token is not None: args+=['--expect',token]
     return subprocess.run(args,input=json.dumps(payload,ensure_ascii=False) if payload is not None else '',cwd=root,capture_output=True,text=True,encoding='utf-8')
 def ok(r):
@@ -50,6 +51,21 @@ class MapTests(unittest.TestCase):
         st=ok(call(self.root,'init','missing',path='new.md'));ok(call(self.root,'apply',st['token'],add(links=['@project']),path='new.md'))
         for path in ('../outside.md','uploads/map.md','.env','/tmp/no-map.md'):
             self.assertNotEqual(call(self.root,'init','missing',path=path).returncode,0)
+    def test_utf8_crlf_and_foreign_paths(self):
+        path='مجلد تجريبي/خارطة.md'
+        (self.root/path).parent.mkdir()
+        (self.root/path).write_bytes(HEADER.replace('\n','\r\n').encode())
+        token=ok(call(self.root,'read',path=path))['token']
+        token=ok(call(self.root,'init',token,path=path))['token']
+        ok(call(self.root,'apply',token,add(),path=path))
+        self.assertEqual(ok(call(self.root,'check',path=path))['revision'],1)
+        self.assertNotIn(b'\n',(self.root/path).read_bytes().replace(b'\r\n',b''))
+        for other in ('C:/bad.md',r'C:\bad.md',r'..\bad.md','/root.md','file.md:stream.md'):
+            self.assertNotEqual(call(self.root,'read',path=other).returncode,0)
+    @unittest.skipUnless(os.name=='nt','Windows filename semantics')
+    def test_windows_aliases(self):
+        for path in ('Aux.md','com1.md','AUX .md','lpt¹.md','CONOUT$.md','folder./map.md','uploads /file.md'):
+            self.assertNotEqual(call(self.root,'read',path=path).returncode,0,path)
     def test_conflict_markers_and_unrelated_prose(self):
         self.file.write_bytes(b'notes\n'+self.file.read_bytes());self.assertNotEqual(call(self.root,'apply',self.rev,add()).returncode,0)
         fresh=ok(call(self.root,'read'));ok(call(self.root,'apply',fresh['token'],add()));self.assertTrue(self.file.read_bytes().startswith(b'notes\n'))

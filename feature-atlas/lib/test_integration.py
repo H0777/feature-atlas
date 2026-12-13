@@ -306,12 +306,13 @@ class Integrated(unittest.TestCase):
         start=time.perf_counter(); edited,change=index(self.temp/'cache-one'); edit_ms=(time.perf_counter()-start)*1000
         start=time.perf_counter(); clean,fresh=index(self.temp/'cache-two'); full_ms=(time.perf_counter()-start)*1000
         self.assertEqual((change['cache'],fresh['cache']),('miss','miss'))
-        self.assertEqual(change['rebuild_strategy'],'full_scope')
+        self.assertEqual(change['rebuild_strategy'],'incremental')
+        self.assertEqual(change['files_reparsed'],1)
         self.assertEqual(change['fingerprint'],fresh['fingerprint'])
         self.assertNotEqual(change['fingerprint'],initial['fingerprint'])
         self.assertEqual(edited,clean,'an edit result must match an independent full build exactly')
         print('BENCH_EDIT '+json.dumps({'files':change['files'],'strategy':change['rebuild_strategy'],
-                                      'one_edit_full_rebuild_ms':round(edit_ms,2),
+                                      'one_edit_incremental_ms':round(edit_ms,2),
                                       'independent_full_rebuild_ms':round(full_ms,2),
                                       'samples':1,'speedup_claim':False}))
 

@@ -3,7 +3,8 @@
 The synchronous builder is trusted to extract symbols without executing source or
 sending it elsewhere. It receives a private read-only copy, not a process sandbox.
 Filename and binary exclusions are conservative filters, not a content-level DLP
-scanner. Persistent records contain graph JSON and its integrity envelope only.
+scanner. Private cache entries contain graph JSON, bounded structural facts for
+incremental extraction, fingerprints and an integrity checksum.
 """
 import fcntl
 import hashlib
@@ -30,6 +31,8 @@ LOCK_TIMEOUT_SECONDS = 30.0
 _NAMESPACE = 'feature-atlas-v2'
 # Never persist raw parser diagnostics: upstream notices can contain arbitrary source text.
 _PUBLIC_NOTICES = frozenset(("Edges with ambiguous upstream identifiers were omitted.",
+    "Dart analyzer resolved only selected sources and SDK libraries; external packages and dynamic calls may be missing.",
+    "Dart analyzer reported errors; the structural graph is partial.",
     "Dart uses Graphify's regex structural extractor, not a Dart AST; calls and imports can be incomplete.",
     "Graphify did not extract every selected source file.",
     "Graphify reported syntax errors; the structural graph is partial.",
@@ -353,27 +356,45 @@ def _graph(value, snapshot=None):
         raise ValueError('graph attributes are circular or too deeply nested') from exc
 
 
-def _envelope(key, fingerprint, graph):
+def _envelope(key, fingerprint, graph, incremental=None):
     payload = {'version': 1, 'key': key, 'fingerprint': fingerprint, 'graph': graph}
+    if incremental:
+        payload['incremental'] = incremental
     payload['checksum'] = hashlib.sha256(_json(payload)).hexdigest()
-    return _json(payload)
+    encoded = _json(payload)
+    if incremental and len(encoded) > MAX_CACHE_BYTES:
+        # Optional acceleration must not reduce the allowed graph size.
+        return _envelope(key, fingerprint, graph)
+    return encoded
 
 
-def _cached_graph(data, key, fingerprint):
+def _cached(data, key, fingerprint, engine_id, inputs):
+    """A graph requires full equality. Per-file facts additionally require
+    unchanged paths across the *entire* selection so import resolution and
+    path collisions cannot change under the cached parser outputs.
+    """
     if data is None:
-        return None
+        return None, {}
     try:
         entry = json.loads(data)
-        if (not isinstance(entry, dict) or entry.get('version') != 1 or entry.get('key') != key
-                or entry.get('fingerprint') != fingerprint):
-            return None
+        if not isinstance(entry, dict) or entry.get('version') != 1 or entry.get('key') != key:
+            return None, {}
         checksum = entry.pop('checksum')
         if checksum != hashlib.sha256(_json(entry)).hexdigest():
-            return None
-        return _graph(entry['graph'])
+            return None, {}
+        if entry['fingerprint'] == fingerprint:
+            return _graph(entry['graph']), {}
+        inc = entry.get('incremental')
+        if not isinstance(inc, dict) or inc.get('engine') != engine_id:
+            return None, {}
+        facts, hashes = inc['facts'], inc['hashes']
+        if (not isinstance(hashes, dict) or hashes.keys() != inputs.keys()
+                or not isinstance(facts, dict) or not facts.keys() <= inputs.keys()):
+            return None, {}
+        return None, {p: v for p, v in facts.items() if hashlib.sha256(inputs[p]).hexdigest() == hashes[p]}
     except (KeyError, TypeError, ValueError, RecursionError):
         # Truncation, invalid JSON/schema, damaged content: rebuild, never use a partial graph.
-        return None
+        return None, {}
 
 
 def _collect(root_fd, scopes, supported):
@@ -590,9 +611,10 @@ def get_index(root: Path, project: str, scopes: list[str], cache_base: Path,
     marker is required for '.'. Unsafe, empty, over-limit, or changing selections
     raise ValueError; lock contention raises TimeoutError. Other I/O and builder
     failures propagate. cache_base must be caller-owned and disjoint from root.
-    Change engine_id whenever extractor/normalizer semantics change. On a miss the
-    entire selected snapshot is rebuilt, not just the files that changed. With
-    bound=True the returned graph also identifies the verified producer checkout.
+    Change engine_id whenever extractor/normalizer semantics change. A builder
+    exposing an incremental hook may reuse per-file parser facts but must always
+    resolve the graph over the complete selection. With bound=True the returned
+    graph also identifies the verified producer checkout.
     """
     _check_identities(project, engine_id)
     cache_base = _absolute(cache_base)
@@ -629,15 +651,31 @@ def _index(root, root_fd, scopes, directory, cache_fd, key, engine_id, supported
     fingerprint = _fingerprint(inputs, engine_id)
     meta = {'cache': 'miss', 'files': len(inputs), 'fingerprint': fingerprint,
             'rebuild_strategy': 'full_scope'}
-    graph = _cached_graph(_read_entry(cache_fd), key, fingerprint)
+    graph, previous = _cached(_read_entry(cache_fd), key, fingerprint, engine_id, inputs)
     data = None
     if graph is None:
+        reused, incremental = 0, None
         with _snapshot(directory, cache_fd, inputs) as tmp:
-            graph = _graph(builder(tmp, sorted(inputs)), tmp)
-        data = _envelope(key, fingerprint, graph)
+            hook = getattr(builder, 'incremental', None)
+            if callable(hook):
+                raw, facts, reused = hook(tmp, sorted(inputs), previous)
+                if (not isinstance(facts, dict) or not facts.keys() <= inputs.keys()
+                        or type(reused) is not int or not 0 <= reused <= len(previous)):
+                    raise ValueError('invalid incremental parser output')
+                if facts:
+                    hashes = {p: hashlib.sha256(v).hexdigest() for p, v in inputs.items()}
+                    incremental = {'engine': engine_id, 'hashes': hashes, 'facts': facts}
+            else:
+                raw = builder(tmp, sorted(inputs))
+            graph = _graph(raw, tmp)
+        if reused:
+            meta['rebuild_strategy'] = 'incremental'
+        data = _envelope(key, fingerprint, graph, incremental)
     else:
+        reused = len(inputs)
         meta['cache'] = 'hit'
         meta['rebuild_strategy'] = 'verified_cache_reuse'
+    meta.update(files_reused=reused, files_reparsed=len(inputs) - reused)
     del inputs
     _verify_live(root, root_fd, scopes, supported, engine_id, fingerprint)
     _same_cache_directory(directory, cache_fd)

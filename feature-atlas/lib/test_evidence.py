@@ -74,42 +74,7 @@ def load(root_fd, name, *, fingerprint, checkout_id):
         raise ValueError('invalid scope fingerprint')
     if not isinstance(checkout_id, str) or not re.fullmatch(r'[0-9a-f]{64}', checkout_id):
         raise ValueError('invalid checkout identity')
-    parts = _sidecar_parts(name)
-    with ExitStack() as stack:
-        parent = os.dup(root_fd)
-        stack.callback(os.close, parent)
-        ancestors = []
-        for part in parts[:-1]:
-            child = os.open(part, _DIR, dir_fd=parent)
-            stack.callback(os.close, child)
-            ancestors.append((parent, part, child))
-            parent = child
-        leaf = parts[-1]
-        named = os.stat(leaf, dir_fd=parent, follow_symlinks=False)
-        if not stat.S_ISREG(named.st_mode) or named.st_nlink != 1 or named.st_size > _LIMIT:
-            raise ValueError('report must be a bounded single-link regular file')
-        fd = os.open(leaf, _READ, dir_fd=parent)
-        stack.callback(os.close, fd)
-        before = os.fstat(fd)
-        if _signature(before) != _signature(named):
-            raise ValueError('report changed before reading')
-        data = os.read(fd, _LIMIT + 1)
-        after = os.fstat(fd)
-        live = os.stat(leaf, dir_fd=parent, follow_symlinks=False)
-        if len(data) != before.st_size or _signature(before) != _signature(after) or _signature(after) != _signature(live):
-            raise ValueError('report changed during reading')
-        for ancestor, part, pinned in ancestors:
-            try:
-                current = os.stat(part, dir_fd=ancestor, follow_symlinks=False)
-            except OSError as exc:
-                raise ValueError('report directory changed during reading') from exc
-            if not stat.S_ISDIR(current.st_mode) or not os.path.samestat(current, os.fstat(pinned)):
-                raise ValueError('report directory changed during reading')
-    try:
-        report = json.loads(data.decode('utf-8'), object_pairs_hook=_unique_object,
-                            parse_constant=_reject_constant)
-    except RecursionError as exc:
-        raise ValueError('invalid JSON nesting') from exc
+    report = read_sidecar(root_fd, name, _LIMIT)
     if (not isinstance(report, dict) or set(report) != {'version', 'scope_fingerprint', 'checkout_id', 'runs'}
             or type(report['version']) is not int or report['version'] != 1):
         raise ValueError('invalid test report schema')
@@ -139,3 +104,43 @@ def load(root_fd, name, *, fingerprint, checkout_id):
     return {'provenance': 'imported_report_unverified',
             'scope_fingerprint': fingerprint, 'checkout_id': checkout_id,
             'features': grouped}
+
+
+def read_sidecar(root_fd, name, max_bytes):
+    """Load bounded, project-local JSON without following links or accepting duplicate keys."""
+    parts = _sidecar_parts(name)
+    with ExitStack() as stack:
+        parent = os.dup(root_fd)
+        stack.callback(os.close, parent)
+        ancestors = []
+        for part in parts[:-1]:
+            child = os.open(part, _DIR, dir_fd=parent)
+            stack.callback(os.close, child)
+            ancestors.append((parent, part, child))
+            parent = child
+        leaf = parts[-1]
+        named = os.stat(leaf, dir_fd=parent, follow_symlinks=False)
+        if not stat.S_ISREG(named.st_mode) or named.st_nlink != 1 or named.st_size > max_bytes:
+            raise ValueError('report must be a bounded single-link regular file')
+        fd = os.open(leaf, _READ, dir_fd=parent)
+        stack.callback(os.close, fd)
+        before = os.fstat(fd)
+        if _signature(before) != _signature(named):
+            raise ValueError('report changed before reading')
+        data = os.read(fd, max_bytes + 1)
+        after = os.fstat(fd)
+        live = os.stat(leaf, dir_fd=parent, follow_symlinks=False)
+        if len(data) != before.st_size or _signature(before) != _signature(after) or _signature(after) != _signature(live):
+            raise ValueError('report changed during reading')
+        for ancestor, part, pinned in ancestors:
+            try:
+                current = os.stat(part, dir_fd=ancestor, follow_symlinks=False)
+            except OSError as exc:
+                raise ValueError('report directory changed during reading') from exc
+            if not stat.S_ISDIR(current.st_mode) or not os.path.samestat(current, os.fstat(pinned)):
+                raise ValueError('report directory changed during reading')
+    try:
+        return json.loads(data.decode('utf-8'), object_pairs_hook=_unique_object,
+                            parse_constant=_reject_constant)
+    except RecursionError as exc:
+        raise ValueError('invalid JSON nesting') from exc

@@ -2,7 +2,7 @@
 
 Trace a feature from a Markdown decision to the code that implements it. Start from a changed file to see which features to review and why.
 
-[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Booking example](examples/booking/) · [Logo files](docs/brand/)
+[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](feature-atlas/SKILL.md) · [v0.3.0 preview](https://github.com/H0777/feature-atlas/releases/tag/v0.3.0)
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/brand/trace-f-cover-compact.svg">
@@ -27,9 +27,25 @@ python3 examples/demo.py
 
 Look for `visit-reminder` under both `@BOOKING` and `@NOTICES` in `incoming`: either link leads back to the planned reminder. The demo prints the map, diagram and history from a temporary project without changing your checkout. [Use a map in your own project](#keep-a-map-in-your-project), or run the map's own tests with `python3 scripts/test_map.py`.
 
+## Install the agent skill
+
+The [Feature Atlas skill](feature-atlas/SKILL.md) teaches a coding agent to trace a feature, assess a change and suggest tests. Keep the entire trusted checkout outside the project you plan to inspect. The installer also needs the map engine and the booking example.
+
+On macOS or glibc Linux, use 64-bit CPython 3.14 with the GIL enabled. From the repository root run the following.
+
+```sh
+python3.14 -IB feature-atlas/run.py install --check
+python3.14 -IB feature-atlas/run.py install --register
+python3.14 -IB feature-atlas/run.py doctor
+```
+
+Registration links the skill into `~/.agents/skills` and the command into `~/.local/bin`. Omit `--register` to keep the CLI in the checkout. See [setup and isolation requirements](feature-atlas/README.md#set-up-a-trusted-tool-checkout) or use the [Windows launcher with WSL 2](feature-atlas/windows/README.md).
+
+**Preview status** — Tested on Apple Silicon and Linux arm64. Installation, tracing and impact checks also passed on an emulated Linux x86_64 machine. Live verification of Intel Macs and the Windows host is still pending.
+
 ## Trace a feature into code, or start from a file
 
-The **Feature Atlas** code analyzer is optional. [Set it up](feature-atlas/README.md#set-up-a-trusted-tool-checkout) on an Apple Silicon Mac with standard, GIL-enabled CPython 3.14 (not `3.14t`). Then run these commands from this repository's root:
+After setup run these commands from the repository root in a POSIX shell.
 
 ```sh
 ATLAS=./feature-atlas/bin/feature-atlas
@@ -57,13 +73,17 @@ Append `> impact.html` only if you intend to create or overwrite that file. The 
 
 ![Feature Atlas trace for confirm-booking, showing src/booking.py, its link to notice-delivery and the incoming reminder-plan link](docs/report-preview.png)
 
+### Feature Atlas 0.3.0
+
+Use `"$ATLAS" doctor` to check the installation. Run `"$ATLAS" health --root "$DEMO" --scope src --bindings feature-atlas-targets.json` to inspect multiple targets per feature. See the [skill](feature-atlas/SKILL.md) and [review guide](feature-atlas/README.md#review-and-recovery) for change paths, test planning, snapshots, moved-file repair and the optional [Dart analyzer](feature-atlas/dart/README.md).
+
 ### Other review tasks
 
 - **Review a branch:** `impact --diff BASE..HEAD` compares two local commits and looks up changed paths in the **current** graph. Use the Git root and a selected source scope that matches `HEAD`; deleted files have no historical call graph here.
 - **Bring test results to a review:** `--test-results` imports a matching report. Atlas doesn't run or certify those tests, even if a row says `passed`.
 - **Explore code without a map:** `index` can index a selected scope on its own. Without `--scope`, `search` and `trace` consult only the product map.
 
-Choose only source files or directories you're authorized to inspect. A missing edge doesn't rule out impact. Changing a source file rebuilds the whole selected scope. Atlas is unverified on Intel Macs, Linux and Windows; the [manual CI template](feature-atlas/ci/manual-validation.yml) is inactive. The [Atlas guide](feature-atlas/README.md) covers parser limits, exact-symbol lookups and Mermaid diagrams.
+Choose only source files or directories you're authorized to inspect. A missing edge doesn't rule out impact. Atlas reuses eligible file parses after an edit, then resolves links across the selected scope. The [manual validation template](feature-atlas/ci/manual-validation.yml) covers four native builds and the Windows client. It is inactive. The [Atlas guide](feature-atlas/README.md) covers parser limits, exact-symbol lookups and Mermaid diagrams.
 
 ## Keep a map in your project
 
@@ -109,3 +129,5 @@ Atlas uses the same Markdown format but **different write tokens**. Its `init`, 
 Commit the map alongside the change it describes. Use one writer and reread on conflicts. A lock coordinates writers on one filesystem, not copies on different machines. If copies diverge, keep both and reconcile the records. Don't remove another writer's lock or edit the generated history.
 
 The tools don't watch files, push changes or deploy applications. The examples are synthetic. This repository has no separate open-source license.
+
+[Feature Atlas artwork](docs/brand/)

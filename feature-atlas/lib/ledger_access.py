@@ -109,7 +109,7 @@ def operate(root, project, map_path, cmd, *, expect=None, record=None, snapshot=
         # than killing a child that might be holding the original native lock.
         with subprocess.Popen([sys.executable, '-IB', str(_SCRIPT)], cwd=root,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              start_new_session=cmd in ('init', 'apply')) as worker:
+                              start_new_session=cmd in ('init', 'apply', 'repair')) as worker:
             output, error = worker.communicate(data)
         if worker.returncode:
             raise ValueError(error.decode('utf-8', errors='replace').strip()[:1000] or 'ledger worker failed')
@@ -165,8 +165,9 @@ def _read(parent, name, *, expected=_ANY, pin=None):
     return data, st
 
 
-def _model(native, raw, project, checkout_id, path):
-    _, old, _, anchors, doc, features = native.inspect(raw, project)
+def _model(native, raw, project, checkout_id, path, *, diagnose=False):
+    missing = [] if diagnose else None
+    _, old, _, anchors, doc, features = native.inspect(raw, project, missing=missing)
     incoming = {}
     for feature, row in features.items():
         for target in row['links']:
@@ -174,7 +175,8 @@ def _model(native, raw, project, checkout_id, path):
     digest = native.digest(raw)
     return dict(project=project, initialized=old is not None, features=features, incoming=incoming,
                 anchors=anchors, revision=len(doc['history']), checkout_id=checkout_id,
-                token=_token(checkout_id, path, digest), map_digest=digest)
+                token=_token(checkout_id, path, digest), map_digest=digest,
+                **({'missing_sources': sorted(missing)} if missing else {}))
 
 
 def _live_root(root, cwd_stat, parts=(), parent=None):
@@ -212,8 +214,18 @@ def _exclusive(parent, name, contents=None):
 
 
 def _candidate(native, before, project, cmd, record):
-    pre, old, post, anchors, doc, store = native.inspect(before, project)
-    if cmd == 'apply':
+    missing = [] if cmd == 'repair' else None
+    pre, old, post, anchors, doc, store = native.inspect(before, project, missing=missing)
+    if cmd == 'repair':
+        _need(old is not None and missing and set(missing) == set(record),
+              'repair requires exactly the affected feature IDs')
+        for fid in sorted(missing):
+            row = native.validate({**store[fid], 'source': record[fid]}, store, anchors)
+            doc['history'].append(dict(rev=len(doc['history']) + 1,
+                                       utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                                       record=row, anchors={x: anchors[x] for x in row['links'] if x.startswith('@')}))
+        store = native.replay(doc, anchors)
+    elif cmd == 'apply':
         _need(old is not None, 'map not initialized')
         row = native.validate(record, store, anchors)
         if store.get(row['id']) == row:
@@ -300,15 +312,17 @@ def _worker(request):
     import living_map as native  # Trusted sibling, only imported inside the worker.
     cmd, project, root = request['cmd'], request['project'], _root_path(request['root'])
     _need(str(root) == request['root'], 'worker requires a canonical checkout path')
-    _need(cmd in ('read', 'check', 'init', 'apply'), 'unknown ledger operation')
-    writing = cmd in ('init', 'apply')
-    if cmd == 'apply':
-        _need(isinstance(request['record'], dict), 'apply requires an explicit record object')
+    _need(cmd in ('read', 'check', 'diagnose', 'init', 'apply', 'repair'), 'unknown ledger operation')
+    writing = cmd in ('init', 'apply', 'repair')
+    if cmd in ('apply', 'repair'):
+        _need(isinstance(request['record'], dict), 'expected an explicit record object')
+        if cmd == 'repair':
+            _need(request['snapshot'] is not None, 'repair needs a verified code scope')
         _need(len(_json(request['record'])) <= _RECORD_LIMIT, 'record too large')
     else:
-        _need(request['record'] is None, 'record is only valid for apply')
+        _need(request['record'] is None, 'record is only valid for apply or repair')
     if request['snapshot'] is not None:
-        _need(cmd == 'apply' and request['record'].get('status') == 'source',
+        _need(cmd == 'repair' or (cmd == 'apply' and request['record'].get('status') == 'source'),
               'a source snapshot requires a source record')
         request['snapshot'] = _snapshot_args(request['snapshot'])
     if writing:
@@ -334,7 +348,7 @@ def _worker(request):
             _live_root(root, cwd_stat, relative.parts[:-1], parent)
             return _write(native, request, root, cwd_stat, relative, parent)
         raw, observed = _read(parent, relative.name) if parent is not None else (None, None)
-        result = _model(native, raw, project, checkout_id, root / relative)
+        result = _model(native, raw, project, checkout_id, root / relative, diagnose=cmd == 'diagnose')
         _need(cmd != 'check' or result['initialized'], 'map not initialized')
         _live_root(root, cwd_stat, relative.parts[:-1], parent)
         if parent is not None:

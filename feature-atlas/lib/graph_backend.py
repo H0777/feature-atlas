@@ -14,7 +14,7 @@ import sys
 import tempfile
 
 
-ENGINE_ID = "graphifyy==0.9.127@0d369afe6710eb9dd22366fcca1ee28024083235/atlas-structural-v1"
+ENGINE_ID = "graphifyy==0.9.127@0d369afe6710eb9dd22366fcca1ee28024083235/atlas-structural-v2"
 SUPPORTED = frozenset({".py", ".dart", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
                        ".go", ".rs", ".swift", ".kt"})
 # Provisioned from PyPI wheels matching the pinned upstream uv.lock. No
@@ -37,11 +37,15 @@ class _OutputLimit(ValueError):
 
 
 def _confine(work: Path, root: Path) -> None:
-    """Irreversible kernel confinement, in the disposable macOS worker only."""
+    """Irreversible kernel confinement, in the disposable worker only."""
     import ctypes
 
+    if sys.platform == "linux":
+        from linux_guard import confine
+        confine(work, root)
+        return
     if sys.platform != "darwin":
-        raise RuntimeError("the installed backend requires the macOS sandbox")
+        raise RuntimeError("no offline extraction sandbox available on this platform")
     # Explicitly separate the read-only corpus, installed parser code, and the
     # one disposable writable directory. Ancestor config files are not visible
     # even to upstream metadata probes (Path.is_file), and clients cannot spawn.
@@ -118,12 +122,17 @@ def _verify_runtime():
 
 
 def _worker():
+    import importlib
     import sysconfig
 
     if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode and sys.prefix != sys.base_prefix):
         raise RuntimeError("the parser requires an isolated, no-site virtual environment")
+    # Import only the trusted adapter before the sandbox drops access to it.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from parse_facts import FileFacts
     root, work = Path.cwd(), Path(os.environ["TMPDIR"])
     _confine(work, root)
+    sys.path.pop(0)
     # Python 3.14 knows the venv prefix even with -S. Add its two trusted
     # package directories literally, without running .pth or sitecustomize.
     for key in ("purelib", "platlib"):
@@ -131,8 +140,13 @@ def _worker():
         if site_packages not in sys.path:
             sys.path.append(site_packages)
     _verify_runtime()
-    from graphify.extract import extract as graphify_extract
-    names = json.load(sys.stdin)
+    upstream = importlib.import_module("graphify.extract")
+    request = json.load(sys.stdin)
+    names = request["files"]
+    # The pinned sequential extractor consults these hooks before its corpus
+    # passes. The worker is single-use; no shared interpreter is patched.
+    facts = FileFacts(request.get("previous", {}), names, upstream._make_id)
+    upstream.load_cached, upstream.save_cached = facts.load, facts.save
     # Diagnostic messages may quote arbitrary source paths or text. Classify
     # upstream notices, but never store, forward or replay their contents.
     class Notices:
@@ -150,7 +164,7 @@ def _worker():
 
     notices = Notices()
     with open(os.devnull, "w") as quiet, contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(notices):
-        raw = graphify_extract([Path(n) for n in names], root=root, cache_root=work, parallel=False)
+        raw = upstream.extract([Path(n) for n in names], root=root, cache_root=work, parallel=False)
     graph = _project(raw, frozenset(names))
     if raw.get("failed_sources") or raw.get("skipped_sources"):
         graph.setdefault("warnings", []).append("Graphify did not extract every selected source file.")
@@ -161,11 +175,20 @@ def _worker():
     payload = json.dumps(graph, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     if len(payload) > MAX_GRAPH_BYTES:
         raise _OutputLimit("Graphify output limit exceeded; narrow the scope")
-    sys.stdout.buffer.write(payload)
+    # Do not reuse parser facts from a partial pass. A whole-scope cache hit
+    # still carries the original public warnings for identical bytes.
+    partial = notices.syntax or notices.other or raw.get("failed_sources") or raw.get("skipped_sources")
+    output = {"graph": graph, "facts": {} if partial else facts.next, "reused": facts.reused}
+    sys.stdout.buffer.write(json.dumps(output, separators=(",", ":"), ensure_ascii=False).encode())
 
 
 def extract(root: Path, files: list[str]) -> dict:
     """Extract selected files; launch with the isolated Graphify venv's Python."""
+    return extract_incremental(root, files, {})[0]
+
+
+def extract_incremental(root: Path, files: list[str], previous: dict) -> tuple[dict, dict, int]:
+    """Reuse approved parser facts only; always link the entire current corpus."""
     root = root.resolve(strict=True)
     if len(files) > MAX_FILES:
         raise ValueError("Graphify file count limit exceeded; narrow the scope")
@@ -188,7 +211,7 @@ def extract(root: Path, files: list[str]) -> dict:
         names.add(n)
     names = sorted(names)
     if not names:
-        return {"nodes": [], "edges": []}
+        return {"nodes": [], "edges": []}, {}, 0
     # Adjacent to the read-only input, inside the cache's per-build stage.
     # Direct callers likewise own the parent if this process cannot finalize.
     with tempfile.TemporaryDirectory(dir=root.parent, prefix=".atlas-graphify-") as work:
@@ -216,13 +239,18 @@ def extract(root: Path, files: list[str]) -> dict:
         result = subprocess.run(
             [sys.executable, "-IBS", str(Path(__file__).resolve()), "--worker"], cwd=corpus,
             env={"HOME": str(private), "TMPDIR": str(private), "PATH": ""}, umask=0o077,
-            input=json.dumps(names).encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120,
+            input=json.dumps({"files": names, "previous": previous}, separators=(",", ":")).encode(),
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120,
         )
     if result.returncode == 65:
         raise ValueError("Graphify output limit exceeded; narrow the scope")
     if result.returncode:
         raise RuntimeError("Offline Graphify worker failed; check its pinned runtime")
-    return json.loads(result.stdout)
+    output = json.loads(result.stdout)
+    return output["graph"], output["facts"], output["reused"]
+
+
+extract.incremental = extract_incremental
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--worker"]:

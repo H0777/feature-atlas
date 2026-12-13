@@ -23,8 +23,23 @@ def scoped(value):
     need(isinstance(value,str) and value and '\\' not in value and ':' not in value,'expected relative project path')
     need(len(value)<=512 and all(not unicodedata.category(c).startswith('C') and c not in '`<>"' for c in value),'invalid path characters')
     p=Path(value)
-    need(not p.is_absolute() and p.parts and all(not c.startswith('.') and c.lower() not in ('uploads','secrets','credentials') and not c.lower().endswith(('.db','.sqlite','.sqlite3','.pem','.key')) for c in p.parts),'invalid or protected path')
+    need(not p.anchor and p.parts and all(not c.startswith('.') and c.lower() not in ('uploads','secrets','credentials') and not c.lower().endswith(('.db','.sqlite','.sqlite3','.pem','.key')) for c in p.parts),'invalid or protected path')
+    if os.name=='nt':
+        # Reject aliases, reserved DOS names and Win32 trailing-dot/space folding.
+        # A Windows rooted path can have an anchor even without a drive letter.
+        for part in p.parts:
+            device=part.split('.',1)[0].rstrip(' ').upper()
+            need(not part.endswith((' ','.')) and not any(c in part for c in '*?|')
+                 and not re.fullmatch(r'(?:CON|PRN|AUX|NUL|CONIN[$]|CONOUT[$]|(?:COM|LPT)[1-9¹²³])',device),
+                 'invalid Windows path component')
     absolute=Path.cwd()/p
+    if os.name=='nt':
+        current=Path.cwd()
+        for part in p.parts:
+            current/=part
+            try:info=current.lstat()
+            except FileNotFoundError:break
+            need(not info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT,'reparse points are not supported')
     need(absolute.resolve()==absolute,'symlinks are not supported')
     return absolute
 
@@ -62,7 +77,7 @@ def validate(row,store,anchors,live=True):
         path=scoped(row['source']);need(not live or path.is_file(),'missing evidence file: '+row['source'])
     return dict(row,links=sorted(ls))
 
-def replay(doc,anchors):
+def replay(doc,anchors, *, missing=None):
     need(isinstance(doc,dict) and set(doc)=={'schema','project','history'} and doc['schema']==1 and isinstance(doc['history'],list),'unknown map schema')
     store={}; bound={}
     for index,event in enumerate(doc['history'],1):
@@ -72,7 +87,18 @@ def replay(doc,anchors):
         normalized=validate(row,store,snap,False);need(normalized==row,'noncanonical link order')
         store[row['id']]=row;bound[row['id']]=snap
     for k,row in store.items():
-        validate(row,store,anchors);need(all(anchors.get(a)==label for a,label in bound[k].items()),'referenced anchor changed for '+k+'; review baseline identity')
+        # Diagnostics may collect absent source paths. Every other check,
+        # including historical records, path protection and anchors, stays strict.
+        validate(row,store,anchors,live=missing is None)
+        if missing is not None and 'source' in row:
+            path=scoped(row['source'])
+            try:
+                mode=path.stat().st_mode
+            except FileNotFoundError:
+                missing.append(k)
+            else:
+                need(stat.S_ISREG(mode),'evidence path is not a regular file')
+        need(all(anchors.get(a)==label for a,label in bound[k].items()),'referenced anchor changed for '+k+'; review baseline identity')
     return store
 
 def mermaid_text(text):
@@ -92,11 +118,11 @@ def block(doc,store,anchors):
     lines+=['<details><summary>Feature history · JSON</summary>','','```json',json.dumps(doc,ensure_ascii=False,sort_keys=True,indent=2),'```','','</details>','',END]
     return '\n'.join(lines)
 
-def inspect(b,project):
+def inspect(b,project, *, missing=None):
     text=b.decode('utf-8') if b is not None else ''; pre,old,post=split(text); anchors=baseline((pre+post).replace('\r\n','\n'));anchors['@project']=project
     doc={'schema':1,'project':project,'history':[]};store={}
     if old is not None:
-        old=old.replace('\r\n','\n');hit=re.search(r'\n```json\n(.*?)\n```\n',old,re.S);need(hit,'missing feature history');doc=json.loads(hit[1]);need(isinstance(doc,dict) and doc.get('project')==project,'project mismatch');store=replay(doc,anchors);need(old==block(doc,store,anchors),'generated map drift; reconcile instead of overwriting')
+        old=old.replace('\r\n','\n');hit=re.search(r'\n```json\n(.*?)\n```\n',old,re.S);need(hit,'missing feature history');doc=json.loads(hit[1]);need(isinstance(doc,dict) and doc.get('project')==project,'project mismatch');store=replay(doc,anchors,missing=missing);need(old==block(doc,store,anchors),'generated map drift; reconcile instead of overwriting')
     return pre,old,post,anchors,doc,store
 
 @contextmanager

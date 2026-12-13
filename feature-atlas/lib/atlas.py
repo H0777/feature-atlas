@@ -16,6 +16,8 @@ import bridge
 import git_changes
 import graph_backend as backend
 import living_map
+import release
+import review
 from atlas_cache import _directory  # pinned, component-wise, no-follow directory open
 
 
@@ -60,7 +62,7 @@ def target(a, root, root_fd):
         if (project is not None and project != obj['project']) or (map_path is not None and map_path != obj['map']):
             raise ValueError('arguments disagree with the project binding')
         project, map_path = obj['project'], obj['map']
-    if a.cmd in ('init','apply','sync') and not (project and map_path):
+    if a.cmd in ('init','apply','sync','repair') and not (project and map_path):
         raise ValueError('map writes require explicit --project and --map, or a project-approved binding')
     if map_path is not None and not project:
         raise ValueError('supply the exact --project with a map')
@@ -100,13 +102,13 @@ def validate_options(a):
     line = getattr(a, 'line', None)
     tests = getattr(a, 'test_results', None)
     output_format = getattr(a, 'format', 'json')
-    for present, allowed, name in ((a.scope, ('index','impact','search','trace','sync'), '--scope'),
+    for present, allowed, name in ((a.scope, ('index','impact','search','trace','sync','health','repair'), '--scope'),
                                   (a.mermaid, ('trace','sync'), '--mermaid'), (a.feature is not None, ('trace',), '--feature'),
                                   (a.query is not None, ('search',), '--query'), (a.file is not None, ('impact',), '--file'),
-                                  (diff is not None, ('impact',), '--diff'), (bindings is not None, ('trace','impact'), '--bindings'),
+                                  (diff is not None, ('impact',), '--diff'), (bindings is not None, ('trace','impact','health'), '--bindings'),
                                   (label is not None, ('impact',), '--symbol'), (line is not None, ('impact',), '--line'),
-                                  (tests is not None, ('trace','impact'), '--test-results'),
-                                  (output_format == 'html', ('trace','impact'), '--format html')):
+                                  (tests is not None, ('trace','impact','health'), '--test-results'),
+                                  (output_format == 'html', ('trace','impact','health'), '--format html')):
         if present and a.cmd not in allowed:
             raise ValueError(name+' does not apply to this command')
     if a.cmd == 'impact' and (a.file is None) == (diff is None):
@@ -119,14 +121,27 @@ def validate_options(a):
         raise ValueError('--bindings requires an approved source scope')
     if tests is not None and not a.scope:
         raise ValueError('--test-results requires an approved source scope')
-    if a.cmd in ('init','apply','sync'):
+    if getattr(a, 'depth', None) is not None and a.cmd!='impact':
+        raise ValueError('--depth is for impact only')
+    if getattr(a, 'offset', 0) and not (diff or a.cmd=='health'):
+        raise ValueError('--offset needs health or impact --diff')
+    if getattr(a,'offset',0)<0:
+        raise ValueError('--offset must be nonnegative')
+    if getattr(a,'baseline',None) is not None or getattr(a,'snapshot',False):
+        if (a.cmd!='health' or a.baseline == '' or (a.snapshot and (a.baseline or output_format!='json' or a.offset))):
+            raise ValueError('use health with either --baseline or --snapshot (JSON only)')
+    if getattr(a,'dart_package',None) is not None and not a.dart_analyzer:
+        raise ValueError('--dart-package requires --dart-analyzer')
+    if getattr(a,'dart_analyzer',False) and not a.scope:
+        raise ValueError('--dart-analyzer requires --scope')
+    if a.cmd in ('init','apply','sync') or (a.cmd=='repair' and (a.writer_approved or a.expect is not None)):
         if not a.writer_approved or not a.expect:
             raise ValueError('writer approval and --expect TOKEN from a fresh read of this map are required')
     elif a.writer_approved or a.expect is not None:
         raise ValueError('write options are not valid on read-only commands')
     if not 1 <= a.limit <= 100:
         raise ValueError('limit must be 1..100')
-    if a.cmd in ('index','impact') and not a.scope:
+    if a.cmd in ('index','impact','health','repair') and not a.scope:
         raise ValueError('provide an approved --scope for this code query')
     if a.cmd == 'trace' and not a.feature:
         raise ValueError('trace requires --feature ID')
@@ -134,7 +149,51 @@ def validate_options(a):
         bridge.search_key(a.query)
 
 
+def _repair(a, q, model, ledger, snapshot):
+    raw = sys.stdin.buffer.read(16385)
+    if len(raw)>16384:
+        raise ValueError('repair input too large')
+    moves = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_object)
+    if (not isinstance(moves,dict) or not moves
+            or set(moves) != set(model.get('missing_sources',[]))):
+        raise ValueError('supply a JSON object mapping each missing feature ID to its new file')
+    preview = []
+    for fid, value in sorted(moves.items()):
+        if bridge.source_key(value)!=value or not q.files.get(value):
+            raise ValueError('repair needs a canonical, indexed replacement path in the approved scope')
+        preview.append({'feature':fid, 'from':q.sources[fid], 'to':value})
+    if a.writer_approved:
+        if model['token']!=a.expect:
+            raise ValueError('stale map: read again')
+        model = ledger('repair', expect=a.expect, record=moves, snapshot=snapshot)
+    return model, {'changes':preview, 'written':a.writer_approved, 'acceptance_proven':False}
+
+
+def _diff(q, changes, depth, limit, offset):
+    entries, related, total = [], set(), len(changes['files'])
+    for index,item in enumerate(changes['files']):
+        visible = offset <= index < offset + limit
+        impact = q.impact(item['path'], limit if visible else 1, include_related=True, depth=depth)
+        related.update(impact.pop('_related_feature_ids'))
+        if visible:
+            entries.append({'change':item,'impact':impact})
+    return {'selection':changes['selection'], 'base':changes['base'], 'head':changes['head'],
+            'changed_file_count':total, 'excluded_changed_path_count':changes['excluded_count'],
+            'omitted_file_count':total-len(entries), 'offset':offset, 'depth':depth,
+            'next_offset':offset+limit if offset+limit<total else None,
+            'related_feature_count':len(related), 'related_features':sorted(related)[:limit],
+            'scope_limited':True,'uncommitted_changes_included':False,'entries':entries,
+            'analysis':'possible impact from the current graph and product map',
+            'acceptance_proven':False}, related
+
+
 def run(a):
+    if a.cmd=='doctor':
+        if any(getattr(a,key,None) for key in ('root','project','map','writer_approved','expect','scope','diff',
+               'feature','file','query','bindings','mermaid','test_results','symbol','line','baseline','snapshot',
+               'dart_analyzer','dart_package','offset','depth')) or a.format!='json':
+            raise ValueError('doctor inspects this installation only. Use health --root ... --scope ... for a project')
+        return release.doctor()
     if not isinstance(a.root, (str, Path)) or not str(a.root).strip():
         raise ValueError('provide a nonempty project root directory')
     raw = Path(a.root).expanduser()
@@ -146,13 +205,20 @@ def run(a):
     if impact_file and (root / impact_file).resolve() != root / impact_file:
         raise ValueError('linked impact file is not a project file')
     from ledger_access import operate
+    engine, extract = backend.ENGINE_ID, backend.extract
+    if getattr(a,'dart_analyzer',False):
+        import dart_backend
+        if not dart_backend.available():
+            raise ValueError('Dart analyzer unavailable. Build the local helper first.')
+        engine, extract = ((dart_backend.ENGINE_ID,dart_backend.extract) if a.dart_package is None
+                           else dart_backend.for_package(a.dart_package))
     with _directory(root) as root_fd:
         st = os.fstat(root_fd)
         project, map_path = target(a, root, root_fd)
         expected = hashlib.sha256(json.dumps([str(root),project,int(st.st_dev),int(st.st_ino)],ensure_ascii=False,separators=(',',':')).encode('utf-8')).hexdigest()
 
         def ledger(cmd, **kw):
-            if cmd in ('init','apply') and target(a,root,root_fd) != (project,map_path):
+            if cmd in ('init','apply','repair') and target(a,root,root_fd) != (project,map_path):
                 raise ValueError('project binding changed; read and reconcile before writing')
             m = operate(root, project, map_path, cmd, **kw)
             if m.get('checkout_id') != expected:
@@ -160,7 +226,12 @@ def run(a):
             return m
 
         if a.cmd in ('read','check'):
-            return summary(ledger(a.cmd))
+            model = ledger('diagnose' if a.cmd=='read' else 'check')
+            result = summary(model)
+            if model.get('missing_sources'):
+                result.update(missing_sources=model['missing_sources'],
+                              warnings=['Source references are missing. Use health and preview repair before writing.'])
+            return result
         if a.cmd in ('apply','init'):
             row = read_record() if a.cmd=='apply' else None
             return summary(ledger(a.cmd, expect=a.expect, record=row))
@@ -172,43 +243,60 @@ def run(a):
             if row['status']=='source' and not a.scope:
                 raise ValueError('source sync requires an explicit scope containing the evidence file')
         elif a.cmd == 'trace':
-            m = ledger('read')
+            m = ledger('diagnose')
             if a.feature not in m['features'] and a.feature not in m['anchors']:
                 raise ValueError('unknown feature ID; search the product map first')
         else:
             m = None
         graph = None; meta = {'indexed':False}; warnings = []
         change_set = None
-        related_all: set[str] = set()
+        related = set()
+        depth = getattr(a,'depth',None) or 1
+        offset = getattr(a,'offset',0)
         if a.scope:
             from atlas_cache import get_index
             if getattr(a, 'diff', None) is not None:
                 change_set = git_changes.changes(root, a.diff, a.scope, backend.SUPPORTED)
-            graph, info = get_index(root,project,a.scope,Path.home()/'.cache/feature-atlas/v1',backend.ENGINE_ID,set(backend.SUPPORTED),backend.extract,bound=True)
-            meta = dict(info,indexed=True,engine=backend.ENGINE_ID,nodes=len(graph['nodes']),edges=len(graph['edges']))
+            graph, info = get_index(root,project,a.scope,Path.home()/'.cache/feature-atlas/v1',engine,set(backend.SUPPORTED),extract,bound=True)
+            meta = dict(info,indexed=True,engine=engine,nodes=len(graph['nodes']),edges=len(graph['edges']))
             warnings = list(graph.get('warnings',[]))[:8]
             if change_set is not None:
                 git_changes.verify_checkout(root, change_set['head'], a.scope, backend.SUPPORTED)
         if m is None or (a.scope and a.cmd != 'sync'):
-            m = ledger('read')
+            m = ledger('diagnose')
         bindings = None
         if getattr(a, 'bindings', None) is not None:
             import symbol_bindings
             bindings = symbol_bindings.load(root_fd, a.bindings)
+        if m.get('missing_sources'):
+            warnings.append('Missing source files for recorded features. See map.missing_sources and health.')
+        invalid_bindings = {}
+        if a.cmd == 'health':
+            bindings, invalid_bindings = review.split_bindings(m, bindings)
+            if invalid_bindings:
+                warnings.append('Some explicit bindings disagree with the map. Review unmatched_bindings.')
         q = bridge.Query(m,graph,bindings)
-        if a.cmd == 'sync':
+        if a.cmd == 'repair':
+            snapshot = dict(scopes=list(a.scope),engine_id=engine,extensions=sorted(backend.SUPPORTED),
+                            fingerprint=meta['fingerprint'])
+            m, result = _repair(a,q,m,ledger,snapshot)
+            if result['written']:
+                warnings = [w for w in warnings if not w.startswith('Missing source files')]
+                warnings.append('Review any separate bindings for the moved files. Only the map was updated.')
+        elif a.cmd == 'sync':
             snapshot = None
             if row['status']=='source':
                 if not q.files.get(bridge.source_key(row['source'])):
                     raise ValueError('source file has no indexed nodes in the selected scope; map not changed')
-                snapshot = dict(scopes=list(a.scope),engine_id=backend.ENGINE_ID,extensions=sorted(backend.SUPPORTED),fingerprint=meta['fingerprint'])
+                snapshot = dict(scopes=list(a.scope),engine_id=engine,extensions=sorted(backend.SUPPORTED),fingerprint=meta['fingerprint'])
             m = ledger('apply',expect=a.expect,record=row,snapshot=snapshot)
+        if a.cmd in ('sync','repair') and a.writer_approved:
             # Code and Markdown have no joint filesystem transaction. Never present stale code
             # if it changes just after a successful product write, or invite a blind retry.
             if snapshot is not None:
                 from atlas_cache import current_fingerprint
                 try:
-                    fresh = (current_fingerprint(root, a.scope, backend.ENGINE_ID, backend.SUPPORTED,
+                    fresh = (current_fingerprint(root, a.scope, engine, backend.SUPPORTED,
                                                  expected_root_stat=st) == snapshot['fingerprint'])
                 except (OSError,ValueError,RuntimeError):
                     fresh = False
@@ -216,55 +304,46 @@ def run(a):
                     graph = None; meta = {'indexed':False,'reason':'scope_changed_after_write'}
                     warnings = ['Map write was verified; the checkout or source scope could not be verified afterward. Run trace again; do not repeat the write.']
             q = bridge.Query(m,graph)
-        if a.cmd in ('trace','sync'):
+        if a.cmd == 'repair':
+            if result['written']:
+                result['source_verified_after_write'] = meta.get('reason')!='scope_changed_after_write'
+        elif a.cmd in ('trace','sync'):
+            related = {a.feature} if a.cmd=='trace' else set()
             result = q.feature(row['id'] if a.cmd=='sync' else a.feature, a.limit)
+            if a.feature in m.get('missing_sources',[]):
+                result['evidence']['primary_missing'] = True
             if meta.get('reason')=='scope_changed_after_write':
                 result['evidence']['binding']='scope_changed_after_write'
             if a.mermaid:
                 result['mermaid'] = bridge.diagram(result)
         elif a.cmd=='impact':
-            include_related = getattr(a, 'test_results', None) is not None
             if change_set is None:
                 result = q.impact(impact_file,a.limit,symbol_label=getattr(a,'symbol',None),
-                                  symbol_line=getattr(a,'line',None),include_related=include_related)
+                                  symbol_line=getattr(a,'line',None), include_related=True, depth=depth)
+                related = set(result.pop('_related_feature_ids'))
             else:
-                displayed = change_set['files'][:a.limit]
-                entries=[]
-                related_all=set()
-                # Display limits cannot silently drop a failure associated with
-                # another changed file; only the visible entries are serialized.
-                for item in change_set['files'] if include_related else displayed:
-                    impact=q.impact(item['path'],a.limit,include_related=include_related)
-                    if include_related:
-                        related_all.update(impact.pop('_related_feature_ids'))
-                    if len(entries)<len(displayed):
-                        entries.append({'change':item,'impact':impact})
-                result = {'selection':change_set['selection'], 'base':change_set['base'], 'head':change_set['head'],
-                          'changed_file_count':len(change_set['files']), 'excluded_changed_path_count':change_set['excluded_count'],
-                          'omitted_file_count':len(change_set['files'])-len(displayed),
-                          'scope_limited':True, 'uncommitted_changes_included':False,
-                          'entries':entries,
-                          'analysis':'possible impact from current indexed graph and product map; not historical execution',
-                          'acceptance_proven':False}
-                warnings.append('Committed diff paths are joined to the current graph only; deleted or renamed history may lack code edges.')
+                result, related = _diff(q,change_set,depth,a.limit,offset)
+                warnings.append('Committed diff paths use the current graph only. Deleted or renamed files may lack old edges.')
+                if result['omitted_file_count']:
+                    warnings.append('This page omits changed files. The test plan includes candidates from all pages.')
+        elif a.cmd=='health':
+            result = {}
+            related = set(m['features'])
         elif a.cmd=='search':
             result = q.search(a.query,a.limit)
         else:
             result = {'extensions':sorted(backend.SUPPORTED)}
         result_map = cast(dict[str, Any], result)
         document = {'map':summary(m),'graph':meta,'result':result_map,'warnings':warnings}
+        if m.get('missing_sources'):
+            document['map']['missing_sources'] = m['missing_sources']
+        selected = {}
         if getattr(a, 'test_results', None) is not None:
             import test_evidence
             report = test_evidence.load(root_fd, a.test_results, fingerprint=meta['fingerprint'],
                                         checkout_id=m['checkout_id'])
             if set(report['features']) - set(m['features']):
                 raise ValueError('test report names a feature absent from this map')
-            if a.cmd == 'trace':
-                related = {a.feature}
-            elif change_set is None:
-                related = set(result_map.pop('_related_feature_ids'))
-            else:
-                related = related_all
             selected = {fid:report['features'].get(fid,[]) for fid in sorted(related) if fid in m['features']}
             counts = {status:sum(row['status']==status for rows in selected.values() for row in rows)
                       for status in ('passed','failed','skipped')}
@@ -275,7 +354,7 @@ def run(a):
                                          'features':selected,'counts':counts,'other_feature_run_count':other_count,
                                          'report_is_partial_or_unverified':True, 'acceptance_proven':False}
             from atlas_cache import current_fingerprint
-            if current_fingerprint(root,a.scope,backend.ENGINE_ID,set(backend.SUPPORTED),
+            if current_fingerprint(root,a.scope,engine,set(backend.SUPPORTED),
                                    expected_root_stat=st)!=meta['fingerprint']:
                 raise ValueError('selected source changed while importing a test report')
             if change_set is not None:
@@ -285,18 +364,46 @@ def run(a):
             # Check again after the query; verification cannot make an actively
             # mutating worktree atomic, but must not knowingly return stale code.
             git_changes.verify_checkout(root, change_set['head'], a.scope, backend.SUPPORTED)
+        if a.cmd=='health':
+            hashes = review.file_hashes(root,a.scope,meta,backend.SUPPORTED,st)
+            result, states = review.health(q,hashes,a.scope,selected,invalid_bindings,a.limit,offset)
+            document['result'] = result
+            if not m['initialized']:
+                warnings.append('No initialized feature map was selected. Source indexing alone cannot measure coverage.')
+            if a.snapshot or a.baseline:
+                now = review.snapshot(m,meta,a.scope,map_path,a.bindings,states,a.test_results is not None)
+                if a.snapshot:
+                    return now
+                result['comparison'] = review.compare(root_fd,a.baseline,now,a.limit)
+                if result['comparison']['reports_differ_in_availability']:
+                    warnings.append('Only one snapshot has test results. A missing run is not a fix.')
+        if a.cmd in ('impact','trace','health') and graph is not None:
+            document['result']['test_plan'] = review.test_plan(q, related, selected, a.limit)
         return document
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('cmd',choices=('read','check','init','apply','index','trace','impact','search','sync'))
-    p.add_argument('--root',required=True); p.add_argument('--project'); p.add_argument('--map')
+    p=argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
+        epilog='doctor checks the installation. For a project, select --root and repeat --scope for approved sources. '
+               'health diagnoses links, proposes tests and compares snapshots. '
+               'repair previews a JSON mapping of missing feature IDs to replacement files on stdin. '
+               'Writing requires both --writer-approved and --expect.')
+    p.add_argument('cmd',choices=('read','check','init','apply','index','trace','impact','search','sync','doctor','health','repair'))
+    p.add_argument('--version',action='version',version='Feature Atlas '+release.VERSION)
+    p.add_argument('--depth',type=int,choices=range(1,6),help='impact graph radius, default 1')
+    p.add_argument('--offset',type=int,default=0,help='first item in a health or diff page, zero-based')
+    p.add_argument('--snapshot',action='store_true',help='health comparison snapshot on stdout')
+    p.add_argument('--baseline',help='earlier health snapshot in a selected relative JSON file')
+    p.add_argument('--dart-analyzer',action='store_true',help='resolve selected Dart sources with the optional local analyzer')
+    p.add_argument('--dart-package',help='current Dart package name for imports into the selected lib/ directory')
+    p.add_argument('--root',help='physical checkout root (required except for doctor)')
+    p.add_argument('--project',help='approved project ID')
+    p.add_argument('--map',help='relative Markdown map path')
     p.add_argument('--expect',help='token from a fresh read of the same checkout and map'); p.add_argument('--writer-approved',action='store_true')
     p.add_argument('--scope',action='append',default=[],help='approved source file or directory; repeatable')
-    p.add_argument('--feature'); p.add_argument('--file'); p.add_argument('--diff'); p.add_argument('--bindings')
-    p.add_argument('--symbol'); p.add_argument('--line',type=int); p.add_argument('--test-results'); p.add_argument('--format',choices=('json','html'),default='json')
-    p.add_argument('--query'); p.add_argument('--limit',type=int,default=12); p.add_argument('--mermaid',action='store_true'); a=p.parse_args()
+    p.add_argument('--feature'); p.add_argument('--file'); p.add_argument('--diff'); p.add_argument('--bindings',help='root-level v1 or v2 symbol binding JSON file')
+    p.add_argument('--symbol'); p.add_argument('--line',type=int); p.add_argument('--test-results',help='relative JSON report, imported as unverified claims'); p.add_argument('--format',choices=('json','html'),default='json')
+    p.add_argument('--query'); p.add_argument('--limit',type=int,default=12,help='1–100 displayed results, default 12. Related test runs remain visible.'); p.add_argument('--mermaid',action='store_true'); a=p.parse_args()
     try:
         document=run(a)
         if a.format=='html':
@@ -306,5 +413,7 @@ def main():
             print(json.dumps(document,ensure_ascii=False,sort_keys=True))
     except (OSError,ValueError,TypeError,KeyError,RuntimeError,ImportError,subprocess.SubprocessError) as exc:
         p.exit(1,'feature-atlas: '+str(exc)+'\n')
+    if a.cmd=='doctor' and not document['ok']:
+        p.exit(1)
 
 if __name__=='__main__': main()

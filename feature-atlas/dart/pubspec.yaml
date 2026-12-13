@@ -1,0 +1,9 @@
+name: feature_atlas_dart
+description: Offline analyzer worker for selected Feature Atlas source files.
+version: 1.0.0
+publish_to: none
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  analyzer: 10.1.0
+  ffi: 2.2.0
