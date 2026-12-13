@@ -2,6 +2,8 @@
 
 This optional bridge runs the Linux CLI from a Windows terminal. Register the [three skill files](../../skills/feature-atlas/) separately in your Windows agent and set the trusted bridge path. Use a complete, **trusted** release or checkout, separate from the project you inspect. Both the bridge and the Linux installer execute code from that checkout.
 
+Follow [release verification](../README.md#verify-the-release) on Windows before extracting the ZIP or invoking the bridge.
+
 ## Prerequisites
 
 - Windows 10 or 11 with [current WSL 2](https://learn.microsoft.com/windows/wsl/basic-commands) and Windows Python 3.9+. Use `python` in place of `py -3` if needed.

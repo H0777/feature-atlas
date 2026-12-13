@@ -2,7 +2,7 @@
 
 Trace a feature from a Markdown decision to the code that implements it. Start from a changed file to see which features to review and why.
 
-[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](skills/feature-atlas/SKILL.md) · [v0.3.1 preview](https://github.com/H0777/feature-atlas/releases/tag/v0.3.1)
+[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](skills/feature-atlas/SKILL.md) · [v0.3.2 preview](https://github.com/H0777/feature-atlas/releases/tag/v0.3.2)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">
@@ -34,7 +34,7 @@ Look for `visit-reminder` under both `@BOOKING` and `@NOTICES` in `incoming`: ei
 
 The [Feature Atlas skill](skills/feature-atlas/SKILL.md) teaches a coding agent to trace a feature, assess a change and suggest tests. Keep the entire trusted checkout outside the project you plan to inspect. The installer also needs the map engine and the booking example.
 
-On macOS or glibc Linux, use 64-bit CPython 3.14 with the GIL enabled. From the repository root run the following.
+[Verify the archive and its signed provenance](feature-atlas/README.md#verify-the-release) before extracting it or running the installer. On macOS or glibc Linux, use 64-bit CPython 3.14 with the GIL enabled. From the repository root run the following.
 
 ```sh
 python3.14 -IB feature-atlas/run.py install --check
@@ -84,7 +84,9 @@ Append `> impact.html` only if you intend to create or overwrite that file. The 
 
 ![Feature Atlas trace for confirm-booking, showing src/booking.py, its link to notice-delivery and the incoming reminder-plan link](docs/report-preview.png)
 
-### Feature Atlas 0.3.1
+### Feature Atlas 0.3.2
+
+Release archives now have signed build provenance. A separate process removes temporary source copies if indexing stops unexpectedly. After a power loss, use [cleanup](feature-atlas/README.md#recover-interrupted-indexing) to recover abandoned stages.
 
 Use `"$ATLAS" doctor` to check the installation. Run `"$ATLAS" health --root "$DEMO" --scope src --bindings feature-atlas-targets.json` to inspect multiple targets per feature. See the [skill](skills/feature-atlas/SKILL.md) and [review guide](feature-atlas/README.md#review-and-recovery) for change paths, test planning, snapshots, moved-file repair and the optional [Dart analyzer](feature-atlas/dart/README.md).
 

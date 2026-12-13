@@ -1,0 +1,37 @@
+name: Build and attest Feature Atlas
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.repository == 'H0777/feature-atlas' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check cleanup under Linux with synthetic source files
+        run: |
+          python3 -IB -m unittest discover -s feature-atlas/lib -p test_cache.py
+          python3 -IB -m unittest discover -s feature-atlas/lib -p test_cleanup.py
+      - name: Build only the tagged Git tree
+        run: python3 -IB scripts/package_release.py "$GITHUB_REF_NAME" dist
+      - name: Sign provenance for the three archives and SHA256SUMS
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'dist/*'
+          create-storage-record: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feature-atlas-release
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7

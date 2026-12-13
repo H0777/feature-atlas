@@ -187,7 +187,14 @@ def _diff(q, changes, depth, limit, offset):
             'acceptance_proven':False}, related
 
 
+def cache_base():
+    return Path.home() / '.cache/feature-atlas/v1'
+
+
 def run(a):
+    if a.cmd == 'cleanup':
+        from atlas_cache import cleanup
+        return cleanup(cache_base())
     if a.cmd=='doctor':
         if any(getattr(a,key,None) for key in ('root','project','map','writer_approved','expect','scope','diff',
                'feature','file','query','bindings','mermaid','test_results','symbol','line','baseline','snapshot',
@@ -257,7 +264,7 @@ def run(a):
             from atlas_cache import get_index
             if getattr(a, 'diff', None) is not None:
                 change_set = git_changes.changes(root, a.diff, a.scope, backend.SUPPORTED)
-            graph, info = get_index(root,project,a.scope,Path.home()/'.cache/feature-atlas/v1',engine,set(backend.SUPPORTED),extract,bound=True)
+            graph, info = get_index(root,project,a.scope,cache_base(),engine,set(backend.SUPPORTED),extract,bound=True)
             meta = dict(info,indexed=True,engine=engine,nodes=len(graph['nodes']),edges=len(graph['edges']))
             warnings = list(graph.get('warnings',[]))[:8]
             if change_set is not None:
@@ -384,11 +391,11 @@ def run(a):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
-        epilog='doctor checks the installation. For a project, select --root and repeat --scope for approved sources. '
+        epilog='cleanup removes orphaned parser stages from the private cache. doctor checks the installation. For a project, select --root and repeat --scope for approved sources. '
                'health diagnoses links, proposes tests and compares snapshots. '
                'repair previews a JSON mapping of missing feature IDs to replacement files on stdin. '
                'Writing requires both --writer-approved and --expect.')
-    p.add_argument('cmd',choices=('read','check','init','apply','index','trace','impact','search','sync','doctor','health','repair'))
+    p.add_argument('cmd',choices=('read','check','init','apply','index','trace','impact','search','sync','doctor','cleanup','health','repair'))
     p.add_argument('--version',action='version',version='Feature Atlas '+release.VERSION)
     p.add_argument('--depth',type=int,choices=range(1,6),help='impact graph radius, default 1')
     p.add_argument('--offset',type=int,default=0,help='first item in a health or diff page, zero-based')
@@ -396,7 +403,7 @@ def main():
     p.add_argument('--baseline',help='earlier health snapshot in a selected relative JSON file')
     p.add_argument('--dart-analyzer',action='store_true',help='resolve selected Dart sources with the optional local analyzer')
     p.add_argument('--dart-package',help='current Dart package name for imports into the selected lib/ directory')
-    p.add_argument('--root',help='physical checkout root (required except for doctor)')
+    p.add_argument('--root',help='physical checkout root (required except for doctor and cleanup)')
     p.add_argument('--project',help='approved project ID')
     p.add_argument('--map',help='relative Markdown map path')
     p.add_argument('--expect',help='token from a fresh read of the same checkout and map'); p.add_argument('--writer-approved',action='store_true')
@@ -404,6 +411,8 @@ def main():
     p.add_argument('--feature'); p.add_argument('--file'); p.add_argument('--diff'); p.add_argument('--bindings',help='root-level v1 or v2 symbol binding JSON file')
     p.add_argument('--symbol'); p.add_argument('--line',type=int); p.add_argument('--test-results',help='relative JSON report, imported as unverified claims'); p.add_argument('--format',choices=('json','html'),default='json')
     p.add_argument('--query'); p.add_argument('--limit',type=int,default=12,help='1–100 displayed results, default 12. Related test runs remain visible.'); p.add_argument('--mermaid',action='store_true'); a=p.parse_args()
+    if a.cmd == 'cleanup' and sys.argv[1:] != ['cleanup']:
+        p.error('cleanup accepts no project paths or options')
     try:
         document=run(a)
         if a.format=='html':
@@ -413,7 +422,7 @@ def main():
             print(json.dumps(document,ensure_ascii=False,sort_keys=True))
     except (OSError,ValueError,TypeError,KeyError,RuntimeError,ImportError,subprocess.SubprocessError) as exc:
         p.exit(1,'feature-atlas: '+str(exc)+'\n')
-    if a.cmd=='doctor' and not document['ok']:
+    if (a.cmd=='doctor' and not document['ok']) or (a.cmd=='cleanup' and document['failed']):
         p.exit(1)
 
 if __name__=='__main__': main()

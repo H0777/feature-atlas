@@ -13,6 +13,8 @@ import os
 import re
 import secrets
 import stat
+import subprocess
+import sys
 import time
 import unicodedata
 from contextlib import ExitStack, contextmanager
@@ -129,7 +131,7 @@ def _mkdir_at(fd, name):
 
 
 @contextmanager
-def _directory(path, create=False, exclude=None):
+def _directory(path, create=False, exclude=None, *, trusted=False):
     """Pin every component in turn; O_NOFOLLOW alone protects only the final one."""
     fd = os.open('/', _DIR)
     try:
@@ -137,7 +139,7 @@ def _directory(path, create=False, exclude=None):
             st = os.fstat(fd)
             if exclude is not None and os.path.samestat(exclude, st):
                 raise ValueError('cache must not be inside the project')
-            if create and (st.st_uid not in (0, os.geteuid())
+            if (create or trusted) and (st.st_uid not in (0, os.geteuid())
                            or (st.st_mode & 0o022 and not st.st_mode & stat.S_ISVTX)):
                 raise ValueError('cache has a writable or foreign-owned ancestor')
             try:
@@ -179,14 +181,19 @@ def _private_file(st):
 
 
 @contextmanager
-def _locked(parent):
+def _locked(parent, *, wait=True):
     name = 'index.lock'  # Never unlink a live lock: all processes must lock the same inode.
     flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
     with ExitStack() as stack:
         # Some filesystems race concurrent nonexclusive O_CREAT opens with ENOENT.
-        try:
-            fd = stack.enter_context(_opened(name, flags | os.O_CREAT | os.O_EXCL, parent))
-        except FileExistsError:
+        if wait:
+            try:
+                fd = stack.enter_context(_opened(name, flags | os.O_CREAT | os.O_EXCL, parent))
+            except FileExistsError:
+                _private_file(os.stat(name, dir_fd=parent, follow_symlinks=False))
+                fd = stack.enter_context(_opened(name, flags, parent))
+        else:
+            # Orphan recovery must never create a lock in an unrelated directory.
             _private_file(os.stat(name, dir_fd=parent, follow_symlinks=False))
             fd = stack.enter_context(_opened(name, flags, parent))
         st = os.fstat(fd)
@@ -197,13 +204,16 @@ def _locked(parent):
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
+                if not wait:
+                    yield None
+                    return
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise TimeoutError('timed out waiting for the project cache lock') from None
                 time.sleep(min(0.025, remaining))
         if not os.path.samestat(st, os.stat(name, dir_fd=parent, follow_symlinks=False)):
             raise ValueError('cache lock was replaced')
-        yield  # Closing fd releases flock, including on exceptional exit.
+        yield fd  # The final close releases flock, including after an interrupted build.
 
 
 def _read_entry(parent):
@@ -497,6 +507,8 @@ def _remove_stage(parent, name, stage_fd):
         st = os.fstat(child)
         if st.st_uid != os.geteuid() or st.st_mode & 0o077:
             raise ValueError('cache staging directory is not private')
+        if not os.path.samestat(st, os.stat(entry, dir_fd=directory, follow_symlinks=False)):
+            raise ValueError('cache directory changed or was redirected')
         os.fchmod(child, 0o700)
         with os.scandir(child) as listing:
             for item in listing:
@@ -517,6 +529,7 @@ def _remove_stage(parent, name, stage_fd):
 
 def _recover(parent):
     # A killed process cannot run finally. Only reap reserved names, under its OS lock.
+    removed = 0
     with os.scandir(parent) as listing:
         for i, item in enumerate(listing):
             if i >= 128:
@@ -524,9 +537,46 @@ def _recover(parent):
             if re.fullmatch(r'snapshot-[0-9a-f]{32}', item.name):
                 with _opened(item.name, _DIR, parent) as stage_fd:
                     _remove_stage(parent, item.name, stage_fd)
+                removed += 1
             elif re.fullmatch(r'write-[0-9a-f]{32}', item.name):
                 _private_file(os.stat(item.name, dir_fd=parent, follow_symlinks=False))
                 os.unlink(item.name, dir_fd=parent)
+                removed += 1
+    return removed
+
+
+def cleanup(cache_base):
+    """Reap orphan stages across private cache keys without opening a project."""
+    result = dict(removed=0, busy=0, failed=0)
+    with ExitStack() as stack:
+        try:
+            base = stack.enter_context(_directory(_absolute(cache_base), trusted=True))
+            st = os.fstat(base)
+            if st.st_uid != os.geteuid() or st.st_mode & 0o022:
+                raise ValueError('unsafe cache base')
+            namespace = stack.enter_context(_opened(_NAMESPACE, _DIR, base))
+        except FileNotFoundError:
+            return result
+        st = os.fstat(namespace)
+        if st.st_uid != os.geteuid() or st.st_mode & 0o077:
+            raise ValueError('cache namespace is not private')
+        with os.scandir(namespace) as listing:
+            for item in listing:
+                if not re.fullmatch(r'[0-9a-f]{64}', item.name):
+                    continue
+                try:
+                    with _opened(item.name, _DIR, namespace) as parent:
+                        st = os.fstat(parent)
+                        if st.st_uid != os.geteuid() or st.st_mode & 0o077:
+                            raise ValueError('cache directory is not private')
+                        with _locked(parent, wait=False) as lock:
+                            if lock is None:
+                                result['busy'] += 1
+                            else:
+                                result['removed'] += _recover(parent)
+                except (OSError, ValueError):
+                    result['failed'] += 1
+    return result
 
 
 def _populate(directory, tree):
@@ -543,8 +593,57 @@ def _populate(directory, tree):
     os.fchmod(directory, 0o500)
 
 
+def _watch_stage(parent, stage, lock, name):
+    # This process shares the original open lock description. As long as either
+    # process lives, a competing recovery cannot reap the stage underneath us.
+    if not re.fullmatch(r'snapshot-[0-9a-f]{32}', name):
+        raise ValueError('invalid stage')
+    _private_file(os.fstat(lock))
+    if not os.path.samestat(os.fstat(lock), os.stat('index.lock', dir_fd=parent, follow_symlinks=False)):
+        raise ValueError('cache lock changed')
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    os.write(1, b'1')
+    # The only writer belongs to the indexer. Even SIGKILL closes its pipe.
+    if os.read(0, 1) == b'':
+        _remove_stage(parent, name, stage)
+
+
 @contextmanager
-def _snapshot(parent, parent_fd, inputs):
+def _guarded_stage(parent, stage, lock, name):
+    # Start the independent cleanup process before writing any source bytes.
+    # It inherits only the pinned directories, lock and control streams.
+    try:
+        with subprocess.Popen(
+            [sys.executable, '-IBS', str(Path(__file__).resolve()), '--watch-stage',
+             str(parent), str(stage), str(lock), name],
+            pass_fds=(parent, stage, lock), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, cwd='/', env={}, start_new_session=True,
+        ) as guard:
+            if guard.stdout.read(1) != b'1':
+                raise RuntimeError('could not start private snapshot cleanup')
+            try:
+                yield
+            finally:
+                # Normal cleanup is synchronous. EOF without this byte means
+                # the parent died before removing its own snapshot.
+                _remove_stage(parent, name, stage)
+                try:
+                    guard.stdin.write(b'1')
+                    guard.stdin.flush()
+                except BrokenPipeError:
+                    pass  # Already removed, even if the watcher died first.
+    finally:
+        # Covers a failed launch or an interrupted watcher.
+        try:
+            os.stat(name, dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            _remove_stage(parent, name, stage)
+
+
+@contextmanager
+def _snapshot(parent, parent_fd, inputs, lock):
     tree = {}
     for rel, content in inputs.items():
         branch = tree
@@ -558,14 +657,12 @@ def _snapshot(parent, parent_fd, inputs):
     # is inside the same reserved stage and is recovered under the same lock.
     source = parent / name / 'source'
     with _opened(name, _DIR, parent_fd) as stage_fd:
-        try:
+        with _guarded_stage(parent_fd, stage_fd, lock, name):
             os.mkdir('source', 0o700, dir_fd=stage_fd)
             with _opened('source', _DIR, stage_fd) as fd:
                 _populate(fd, tree)
                 _same_cache_directory(source, fd)
                 yield source
-        finally:
-            _remove_stage(parent_fd, name, stage_fd)
 
 
 def _check_identities(*values):
@@ -623,8 +720,8 @@ def get_index(root: Path, project: str, scopes: list[str], cache_base: Path,
             raise ValueError('cache and project must be disjoint directories')
         identity = [str(root), project, int(st.st_dev), int(st.st_ino)]
         key = hashlib.sha256(_json([*identity, scopes])).hexdigest()
-        with _cache_directory(cache_base, key, root_fd) as (directory, cache_fd), _locked(cache_fd):
-            graph, meta = _index(root, root_fd, scopes, directory, cache_fd, key, engine_id, supported, builder)
+        with _cache_directory(cache_base, key, root_fd) as (directory, cache_fd), _locked(cache_fd) as lock:
+            graph, meta = _index(root, root_fd, scopes, directory, cache_fd, key, engine_id, supported, builder, lock)
             if bound:
                 encoded = json.dumps(identity, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
                 graph = {**graph, 'checkout_id': hashlib.sha256(encoded).hexdigest()}
@@ -645,7 +742,7 @@ def _verify_live(root, root_fd, scopes, supported, engine_id, fingerprint):
         raise ValueError('project source changed during indexing; retry')
 
 
-def _index(root, root_fd, scopes, directory, cache_fd, key, engine_id, supported, builder):
+def _index(root, root_fd, scopes, directory, cache_fd, key, engine_id, supported, builder, lock):
     _recover(cache_fd)
     inputs = _collect(root_fd, scopes, supported)
     fingerprint = _fingerprint(inputs, engine_id)
@@ -655,7 +752,7 @@ def _index(root, root_fd, scopes, directory, cache_fd, key, engine_id, supported
     data = None
     if graph is None:
         reused, incremental = 0, None
-        with _snapshot(directory, cache_fd, inputs) as tmp:
+        with _snapshot(directory, cache_fd, inputs, lock) as tmp:
             hook = getattr(builder, 'incremental', None)
             if callable(hook):
                 raw, facts, reused = hook(tmp, sorted(inputs), previous)
@@ -682,3 +779,7 @@ def _index(root, root_fd, scopes, directory, cache_fd, key, engine_id, supported
     if data is not None:
         _write_entry(cache_fd, data)
     return graph, meta
+
+
+if __name__ == '__main__' and len(sys.argv) == 6 and sys.argv[1] == '--watch-stage':
+    _watch_stage(int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])

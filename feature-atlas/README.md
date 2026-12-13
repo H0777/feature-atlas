@@ -4,6 +4,27 @@
 
 `trace` starts with a feature in the Markdown map and finds symbols and relationships in the file named by its product record. `impact` goes the other way: given a file, it separates features that name the file from features one code relation away and from dependencies recorded only in the product map. Graphify reads the selected source; it does not run it. The [Markdown map](../README.md#try-the-map-first) also works on its own with the Python standard library.
 
+## Verify the release
+
+Choose the matching archive from [v0.3.2](https://github.com/H0777/feature-atlas/releases/tag/v0.3.2). Verify the **unopened archive** with a trusted [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) before extracting it or running any bundled code. Use one command for your platform.
+
+**macOS and Linux**
+
+```sh
+gh attestation verify feature-atlas-0.3.2.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.3.2 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+```
+
+**Windows PowerShell**
+
+```powershell
+gh attestation verify feature-atlas-0.3.2-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.3.2 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+if ($LASTEXITCODE -ne 0) { throw 'Release verification failed' }
+```
+
+Stop on any error. The attestation binds the archive digest to this repository, tag and build workflow. For a particular trusted commit, also pass `--source-digest` with its full Git SHA. To check the standalone instructions or checksum manifest, substitute `feature-atlas-skill-0.3.2.zip` or `SHA256SUMS` for the archive name. A checksum from the same unverified source alone cannot establish origin.
+
+Extract into a new user-owned directory. Keep the launcher outside the inspected project. The `doctor` command checks the runtime after setup. It cannot detect every change to an installed copy. If in doubt, start from a freshly verified archive. For offline transfer, verify on a connected trusted machine and compare SHA-256 hashes after copying.
+
 ## Set up a trusted tool checkout
 
 Use the **root of this trusted release**, outside projects you intend to analyze. Keep the files together. The native package uses the relative link from `feature-atlas/lib/living_map.py` to `scripts/map.py`. Extract a tar archive with links and executable permissions preserved on Unix. The Windows bridge also accepts a checkout with that link stored as plain text.
@@ -71,7 +92,7 @@ These commands do not change the example. `reminder-plan` stays `planned`; `acce
 
 ## Review and recovery
 
-Feature Atlas 0.3.1 includes a [discoverable skill](../skills/feature-atlas/SKILL.md). Install its `SKILL.md`, `LICENSE` and `references/usage-ar.md` together, and point the trusted user-local launcher at a separate tool checkout with its own virtual environment. Run `"$ATLAS" --version` and `"$ATLAS" doctor`. Doctor checks the host, worker confinement in a child process, pins, local skill version and optional Dart availability. It exits nonzero for a failed core check. It never inspects the target project.
+Feature Atlas 0.3.2 includes a [discoverable skill](../skills/feature-atlas/SKILL.md). Install its `SKILL.md`, `LICENSE` and `references/usage-ar.md` together, and point the trusted user-local launcher at a separate tool checkout with its own virtual environment. Run `"$ATLAS" --version` and `"$ATLAS" doctor`. Doctor checks the host, worker confinement in a child process, pins, local skill version and optional Dart availability. It exits nonzero for a failed core check. It never inspects the target project.
 
 ```sh
 "$ATLAS" health --root "$DEMO" --scope src --bindings feature-atlas-targets.json
@@ -134,7 +155,13 @@ The original map CLI and Atlas share the Markdown format, **not write tokens**. 
 - A recorded source file is a starting point, not a claim that every symbol in it implements the feature. Missing edges do not rule out impact, especially across unselected files or dynamic calls.
 - Extracts Python, JavaScript/TypeScript, Go, Rust, Swift and Kotlin in the supported scope. Dart defaults to Graphify regex extraction. Build the [optional local Dart analyzer](dart/README.md) and use `--dart-analyzer` for resolved calls, adding `--dart-package NAME` for local package imports. Inspect warnings even on cache hits.
 - Up to 64 scopes, 1,000 candidate files, 1 MiB per file and 16 MiB of total input. Narrow the scope instead of including a whole home directory, backups, exports or customer data. Filename/content filters are not proof that a source file is free of secrets.
-- Derived facts stay under `~/.cache/feature-atlas/v1/`. Check `files_reused`, `files_reparsed` and `rebuild_strategy` (full_scope, incremental, verified_cache_reuse). Atlas hashes the selection, reuses eligible unchanged parses and recomputes cross-file links. Changes to the file list or engine invalidate reusable facts. Partial parses, unusual metadata, JS/TS and semantic Dart units may require reanalysis. No speedup is guaranteed. Private snapshots can remain until the next lookup after an interruption. OS accounts determine file access.
+- Derived facts stay under `~/.cache/feature-atlas/v1/`. Check `files_reused`, `files_reparsed` and `rebuild_strategy` (full_scope, incremental, verified_cache_reuse). Atlas hashes the selection, reuses eligible unchanged parses and recomputes cross-file links. Changes to the file list or engine invalidate reusable facts. Partial parses, unusual metadata, JS/TS and semantic Dart units may require reanalysis. No speedup is guaranteed. Keep projects with different trust boundaries in separate OS accounts. Processes sharing an account share its file access.
+
+### Recover interrupted indexing
+
+Atlas stores each graph under private directories (0700) with owner-only files (0600). A cache miss creates a temporary read-only source tree (0500 directories and 0400 files). Before copying source, the indexer starts a cleanup process in its own session. The process holds the same cache lock and removes the temporary tree when the indexer dies, even on a forced termination.
+
+Power loss or the loss of both processes can still leave files behind. Run `feature-atlas cleanup` from the trusted installation to recover abandoned stages across this account's cache, including older versions. No project path is needed. It skips busy entries, leaves cached graphs and maps intact, and reports `removed`, `busy` and `failed`. Retry busy entries later. A failure returns a nonzero status. Never delete a live lock. The next lookup of an affected scope also recovers its stage under lock.
 
 ## Run the tests
 

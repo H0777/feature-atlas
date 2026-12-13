@@ -4,7 +4,7 @@
 
 تتبّع الميزة من قرار موثّق في Markdown إلى الكود الذي ينفّذها. أو ابدأ من ملف تغيّر لتعرف أي ميزات تحتاج إلى مراجعة ولماذا.
 
-[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](skills/feature-atlas/SKILL.md) · [النسخة التجريبية 0.3.1](https://github.com/H0777/feature-atlas/releases/tag/v0.3.1)
+[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](skills/feature-atlas/SKILL.md) · [النسخة التجريبية 0.3.2](https://github.com/H0777/feature-atlas/releases/tag/v0.3.2)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">
@@ -40,7 +40,7 @@ python3 examples/demo.py
 
 تساعد [مهارة Feature Atlas](skills/feature-atlas/SKILL.md) مساعد البرمجة على تتبّع الميزة وتقدير أثر التغييرات واقتراح الاختبارات. احتفظ بالمستودع كاملاً في مجلد موثوق خارج التطبيق الذي تريد فحصه. يحتاج المثبّت إلى محرّك الخريطة ومثال الحجز أيضاً.
 
-على macOS أو Linux مع glibc، استخدم CPython 3.14 بمعمارية 64 بت مع تفعيل GIL. نفّذ الأوامر التالية من جذر المستودع.
+[تحقّق من الحزمة وإثبات منشئها الموقّع](feature-atlas/references/usage-ar.md) قبل فكّها أو تشغيل المثبّت. على macOS أو Linux مع glibc، استخدم CPython 3.14 بمعمارية 64 بت مع تفعيل GIL. نفّذ الأوامر التالية من جذر المستودع.
 
 <div dir="ltr">
 
@@ -106,7 +106,9 @@ DEMO=examples/booking
 
 ![تقرير تتبّع تأكيد الحجز: الملف src/booking.py، ورابط إلى إرسال الإشعار، ورابط وارد من التذكير المخطّط له](docs/report-preview.png)
 
-### الجديد في Feature Atlas 0.3.1
+### الجديد في Feature Atlas 0.3.2
+
+صار بإمكانك التحقق من مصدر الحزمة قبل تثبيتها. تحذف عملية مستقلة نسخ المصدر المؤقتة إذا توقفت الفهرسة فجأة. بعد انقطاع الكهرباء، استخدم `feature-atlas cleanup` لتنظيف البقايا دون فتح المشاريع.
 
 افحص التثبيت بالأمر `"$ATLAS" doctor`. جرّب `"$ATLAS" health --root "$DEMO" --scope src --bindings feature-atlas-targets.json` لفحص ميزة لها أكثر من دالة. يشرح [الدليل العربي](feature-atlas/references/usage-ar.md) فحص الروابط القديمة، ومعاينة إصلاح المسارات، وتحليل الأثر حتى خمس خطوات، وخطة الاختبارات، ومقارنة حالتين، وخيار محلّل Dart المحلي.
 
