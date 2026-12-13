@@ -2,7 +2,7 @@
 
 [الدليل بالعربي](references/usage-ar.md) · [Booking example](../examples/booking/)
 
-`trace` starts with a feature in the Markdown map and finds symbols and relationships in the file named by its product record. `impact` goes the other way: given a file, it separates features that name the file from features one code relation away and from dependencies recorded only in the product map. Graphify reads the selected source; it does not run it. The original [Living Feature Map](../README.md) remains a standalone, standard-library tool.
+`trace` starts with a feature in the Markdown map and finds symbols and relationships in the file named by its product record. `impact` goes the other way: given a file, it separates features that name the file from features one code relation away and from dependencies recorded only in the product map. Graphify reads the selected source; it does not run it. The [Markdown map](../README.md#try-the-map-first) also works on its own with the Python standard library.
 
 ## Set up a trusted tool checkout
 

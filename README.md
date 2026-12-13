@@ -1,10 +1,12 @@
-# Feature Trace Map
+# Feature Atlas
 
-[العربية](README.ar.md) · [Booking example](examples/booking/) · [Logo files](docs/brand/)
+Trace a feature from a Markdown decision to the code that implements it. Start from a changed file to see which features to review and why.
+
+[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Booking example](examples/booking/) · [Logo files](docs/brand/)
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/brand/trace-f-cover-compact.svg">
-  <img src="docs/brand/trace-f-cover.svg" alt="Feature Trace Map: the Trace F mark next to the source call from confirm_booking() to send_notice().">
+  <img src="docs/brand/trace-f-cover.svg" alt="Feature Atlas shows confirm_booking() calling send_notice() in the booking example.">
 </picture>
 
 **If `src/notices.py` changes, what should you review?** The booking example gives three different reasons a feature might show up:
@@ -15,9 +17,11 @@
 
 ## Try the map first
 
-**Living Feature Map** keeps product decisions, links between features and their revision history in one Markdown file. Add **Feature Atlas** only when you want to follow those records into code. To try the map alone, run this from the repository root with Python 3.9 or newer. It needs no extra packages.
+The Feature Atlas map records decisions, feature links and their revision history in Markdown. Try it with Python 3.9 or newer. The demo uses only the standard library.
 
 ```sh
+git clone https://github.com/H0777/feature-atlas.git
+cd feature-atlas
 python3 examples/demo.py
 ```
 
@@ -25,7 +29,7 @@ Look for `visit-reminder` under both `@BOOKING` and `@NOTICES` in `incoming`: ei
 
 ## Trace a feature into code, or start from a file
 
-**Feature Atlas** is optional. [Set it up](feature-atlas/README.md#set-up-a-trusted-tool-checkout) on an Apple Silicon Mac with standard, GIL-enabled CPython 3.14 (not `3.14t`). Then run these commands from this repository's root:
+The **Feature Atlas** code analyzer is optional. [Set it up](feature-atlas/README.md#set-up-a-trusted-tool-checkout) on an Apple Silicon Mac with standard, GIL-enabled CPython 3.14 (not `3.14t`). Then run these commands from this repository's root:
 
 ```sh
 ATLAS=./feature-atlas/bin/feature-atlas

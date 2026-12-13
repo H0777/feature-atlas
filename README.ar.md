@@ -1,12 +1,14 @@
 <div dir="rtl" lang="ar">
 
-# خارطة تتبّع الميزات
+# Feature Atlas
 
-[English](README.md) · [مثال الحجز](examples/booking/) · [ملفات الشعار](docs/brand/)
+تتبّع الميزة من قرار موثّق في Markdown إلى الكود الذي ينفّذها. أو ابدأ من ملف تغيّر لتعرف أي ميزات تحتاج إلى مراجعة ولماذا.
+
+[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [مثال الحجز](examples/booking/) · [ملفات الشعار](docs/brand/)
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/brand/trace-f-cover-compact.svg">
-  <img src="docs/brand/trace-f-cover.svg" alt="شعار خطّ التتبّع وبجانبه استدعاء من مثال الحجز: دالة تأكيد الحجز تستدعي دالة الإشعار.">
+  <img src="docs/brand/trace-f-cover.svg" alt="يعرض Feature Atlas كيف تستدعي دالة تأكيد الحجز دالة إرسال الإشعار في مثال الحجز.">
 </picture>
 
 **إذا غيّرنا `src/notices.py`، شنو نراجع؟** في مثال الحجز تظهر ثلاث ميزات، وكل وحدة لسبب مختلف:
@@ -17,11 +19,13 @@
 
 ## جرّب الخارطة وحدها
 
-تحفظ **Living Feature Map** قرارات المنتج والروابط بين الميزات وتاريخ تعديلها في ملف Markdown واحد. أضف **Feature Atlas** فقط إذا تريد تتبّع هذه السجلات داخل الكود. لتجربة الخارطة وحدها يكفي Python 3.9 أو أحدث، من دون حزم إضافية. شغّل المثال من جذر هذا المستودع:
+تحفظ خريطة **Feature Atlas** قرارات المنتج والروابط بين الميزات وتاريخ تعديلها في ملف Markdown واحد. جرّبها باستخدام Python 3.9 أو أحدث دون تثبيت حزم إضافية.
 
 <div dir="ltr">
 
 ```sh
+git clone https://github.com/H0777/feature-atlas.git
+cd feature-atlas
 python3 examples/demo.py
 ```
 
@@ -31,7 +35,7 @@ python3 examples/demo.py
 
 ## تتبّع الميزة إلى الكود، أو ابدأ من الملف
 
-أداة **Feature Atlas** اختيارية. اتبع [خطوات الإعداد](feature-atlas/references/usage-ar.md) على جهاز Mac بمعالج Apple Silicon. تحتاج نسخة CPython 3.14 الاعتيادية مع GIL، وليس `3.14t`. بعد الإعداد شغّل هذه الأوامر من جذر هذا المستودع:
+تحليل الكود في **Feature Atlas** اختياري. اتبع [خطوات الإعداد](feature-atlas/references/usage-ar.md) على جهاز Mac بمعالج Apple Silicon. تحتاج نسخة CPython 3.14 الاعتيادية مع GIL، وليس `3.14t`. بعد الإعداد شغّل هذه الأوامر من جذر هذا المستودع:
 
 <div dir="ltr">
 
