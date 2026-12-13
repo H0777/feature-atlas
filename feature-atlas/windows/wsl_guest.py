@@ -63,7 +63,9 @@ def private_dir(installing):
 def unpack(dest, files):
     for name, content in files.items():
         parts = name.split('/')
-        if parts[0] not in ('feature-atlas', 'scripts', 'examples') or any(
+        if name != 'LICENSE' and parts[0] not in ('feature-atlas', 'scripts', 'examples', 'skills'):
+            raise ValueError('Invalid release path')
+        if any(
                 p in ('', '.', '..') or '\\' in p for p in parts):
             raise ValueError('Invalid release path')
         path = dest / name

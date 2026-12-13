@@ -35,9 +35,21 @@ py -3 -IB .\feature-atlas\run.py --distro Ubuntu doctor
 py -3 -IB .\feature-atlas\run.py --distro Ubuntu trace --root '.\examples\booking' --scope src --feature confirm-booking
 ```
 
-The installer (`feature-atlas/install.py`) selects the architecture, checks confinement and creates or validates a private venv. It runs a synthetic booking trace before reporting success. Add `--wheelhouse DIR` after `install` to use local wheels for the engine platform without network access. Otherwise it downloads pinned wheels from PyPI. On macOS or Linux, `install --register` links the command into `~/.local/bin` and the two skill files into `~/.agents/skills/feature-atlas`. It refuses collisions. Ensure the directory is on PATH. Windows users can point their harness at the trusted bridge described in the [Windows guide](windows/README.md). Skill discovery and permission to run a local command depend on the harness.
+The installer (`feature-atlas/install.py`) selects the architecture, checks confinement and creates or validates a private venv. It runs a synthetic booking trace before reporting success. Add `--wheelhouse DIR` after `install` to use local wheels for the engine platform without network access. Otherwise it downloads pinned wheels from PyPI. On macOS or Linux, `install --register` links the command into `~/.local/bin` and the three skill files into `~/.agents/skills/feature-atlas`. It refuses collisions. Ensure the directory is on PATH. Windows users can point their harness at the trusted bridge described in the [Windows guide](windows/README.md). Skill discovery and permission to run a local command depend on the harness.
 
 The lock contains the wheels used by this structural adapter, not the full upstream Graphify CLI. `pip check` reports omitted dependencies of the full distribution; use the Atlas tests below to verify this subset. The adapter targets [Graphify v0.9.127](https://github.com/Graphify-Labs/graphify/releases/tag/v0.9.127), commit `0d369afe6710eb9dd22366fcca1ee28024083235`; its package name on [PyPI](https://pypi.org/project/graphifyy/0.9.127/) is `graphifyy`. This repository does not vendor upstream code or wheels. Keep this environment separate from the project you inspect. If the tool checkout moves, recreate the virtual environment.
+
+## Installing from a directory
+
+The standalone [agent skill](../skills/feature-atlas/) contains the instructions, license and Arabic reference. An agent that already has a trusted CLI can load it through a directory.
+
+```sh
+npx skills add H0777/feature-atlas --skill feature-atlas
+```
+
+For this route, install the engine from the full checkout without `--register` and tell the agent the absolute path of `feature-atlas/bin/feature-atlas` or the Windows launcher. Without the engine the agent can read the guide but cannot run queries. To install both together on macOS or Linux, use the checkout installer with `--register` instead.
+
+**Updating from 0.3.0** — The descriptor moved to `skills/feature-atlas/SKILL.md`. If you used the previous `--register`, check whether the existing symlinks still point at the old checkout or its old skill location. The installer refuses to replace unrelated files. You can run the new CLI without registration while reviewing those links.
 
 ## Try the booking example
 
@@ -59,7 +71,7 @@ These commands do not change the example. `reminder-plan` stays `planned`; `acce
 
 ## Review and recovery
 
-Feature Atlas 0.3.0 includes a [discoverable skill](SKILL.md). Install its `SKILL.md` and `references/usage-ar.md` together, and point the trusted user-local launcher at a separate tool checkout with its own virtual environment. Run `"$ATLAS" --version` and `"$ATLAS" doctor`. Doctor checks the host, worker confinement in a child process, pins, local skill version and optional Dart availability. It exits nonzero for a failed core check. It never inspects the target project.
+Feature Atlas 0.3.1 includes a [discoverable skill](../skills/feature-atlas/SKILL.md). Install its `SKILL.md`, `LICENSE` and `references/usage-ar.md` together, and point the trusted user-local launcher at a separate tool checkout with its own virtual environment. Run `"$ATLAS" --version` and `"$ATLAS" doctor`. Doctor checks the host, worker confinement in a child process, pins, local skill version and optional Dart availability. It exits nonzero for a failed core check. It never inspects the target project.
 
 ```sh
 "$ATLAS" health --root "$DEMO" --scope src --bindings feature-atlas-targets.json

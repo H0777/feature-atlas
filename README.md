@@ -2,12 +2,15 @@
 
 Trace a feature from a Markdown decision to the code that implements it. Start from a changed file to see which features to review and why.
 
-[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](feature-atlas/SKILL.md) · [v0.3.0 preview](https://github.com/H0777/feature-atlas/releases/tag/v0.3.0)
+[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](skills/feature-atlas/SKILL.md) · [v0.3.1 preview](https://github.com/H0777/feature-atlas/releases/tag/v0.3.1)
 
 <picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">
   <source media="(max-width: 640px)" srcset="docs/brand/trace-f-cover-compact.svg">
-  <img src="docs/brand/trace-f-cover.svg" alt="Feature Atlas shows confirm_booking() calling send_notice() in the booking example.">
+  <img src="docs/demo/feature-atlas-en.gif" alt="Feature Atlas traces booking confirmation to send_notice(), finds two affected features and suggests tests.">
 </picture>
+
+**[Watch the 18-second demo](https://github.com/H0777/feature-atlas/releases/download/v0.3.1/feature-atlas-en.mp4)** · [Reproduce it](docs/demo/README.md) · [MIT license](LICENSE)
 
 **If `src/notices.py` changes, what should you review?** The booking example gives three different reasons a feature might show up:
 
@@ -29,7 +32,7 @@ Look for `visit-reminder` under both `@BOOKING` and `@NOTICES` in `incoming`: ei
 
 ## Install the agent skill
 
-The [Feature Atlas skill](feature-atlas/SKILL.md) teaches a coding agent to trace a feature, assess a change and suggest tests. Keep the entire trusted checkout outside the project you plan to inspect. The installer also needs the map engine and the booking example.
+The [Feature Atlas skill](skills/feature-atlas/SKILL.md) teaches a coding agent to trace a feature, assess a change and suggest tests. Keep the entire trusted checkout outside the project you plan to inspect. The installer also needs the map engine and the booking example.
 
 On macOS or glibc Linux, use 64-bit CPython 3.14 with the GIL enabled. From the repository root run the following.
 
@@ -40,6 +43,14 @@ python3.14 -IB feature-atlas/run.py doctor
 ```
 
 Registration links the skill into `~/.agents/skills` and the command into `~/.local/bin`. Omit `--register` to keep the CLI in the checkout. See [setup and isolation requirements](feature-atlas/README.md#set-up-a-trusted-tool-checkout) or use the [Windows launcher with WSL 2](feature-atlas/windows/README.md).
+
+**Already have the CLI?** You can install just the instructions with the [Skills CLI](https://github.com/vercel-labs/skills). Use this as an alternative to `--register` and give the agent the trusted launcher's absolute path.
+
+```sh
+npx skills add H0777/feature-atlas --skill feature-atlas
+```
+
+Try asking your agent, “If I edit `src/notices.py` in the booking example, which features should I retest? Separate direct links, calls and planned features.”
 
 **Preview status** — Tested on Apple Silicon and Linux arm64. Installation, tracing and impact checks also passed on an emulated Linux x86_64 machine. Live verification of Intel Macs and the Windows host is still pending.
 
@@ -73,9 +84,9 @@ Append `> impact.html` only if you intend to create or overwrite that file. The 
 
 ![Feature Atlas trace for confirm-booking, showing src/booking.py, its link to notice-delivery and the incoming reminder-plan link](docs/report-preview.png)
 
-### Feature Atlas 0.3.0
+### Feature Atlas 0.3.1
 
-Use `"$ATLAS" doctor` to check the installation. Run `"$ATLAS" health --root "$DEMO" --scope src --bindings feature-atlas-targets.json` to inspect multiple targets per feature. See the [skill](feature-atlas/SKILL.md) and [review guide](feature-atlas/README.md#review-and-recovery) for change paths, test planning, snapshots, moved-file repair and the optional [Dart analyzer](feature-atlas/dart/README.md).
+Use `"$ATLAS" doctor` to check the installation. Run `"$ATLAS" health --root "$DEMO" --scope src --bindings feature-atlas-targets.json` to inspect multiple targets per feature. See the [skill](skills/feature-atlas/SKILL.md) and [review guide](feature-atlas/README.md#review-and-recovery) for change paths, test planning, snapshots, moved-file repair and the optional [Dart analyzer](feature-atlas/dart/README.md).
 
 ### Other review tasks
 
@@ -128,6 +139,6 @@ Atlas uses the same Markdown format but **different write tokens**. Its `init`, 
 
 Commit the map alongside the change it describes. Use one writer and reread on conflicts. A lock coordinates writers on one filesystem, not copies on different machines. If copies diverge, keep both and reconcile the records. Don't remove another writer's lock or edit the generated history.
 
-The tools don't watch files, push changes or deploy applications. The examples are synthetic. This repository has no separate open-source license.
+The tools don't watch files, push changes or deploy applications. The examples are synthetic. Original project files are licensed under [MIT](LICENSE). Third-party dependencies retain their own licenses.
 
 [Feature Atlas artwork](docs/brand/)

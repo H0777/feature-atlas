@@ -16,9 +16,12 @@ LINK = 'feature-atlas/lib/living_map.py'
 TARGET = '../../scripts/map.py'
 # Only include runtime sources, docs and verification fixtures. Never send a venv,
 # working project, .git, local Dart executable, cache or build directory.
+SKILL_FILES = ('skills/feature-atlas/SKILL.md', 'skills/feature-atlas/LICENSE',
+               'skills/feature-atlas/references/usage-ar.md')
 SOURCES = (
+    'LICENSE', *SKILL_FILES,
     'scripts/map.py', 'scripts/test_map.py', 'feature-atlas/install.py',
-    'feature-atlas/SKILL.md', 'feature-atlas/README.md', 'feature-atlas/bin/feature-atlas',
+    'feature-atlas/README.md', 'feature-atlas/bin/feature-atlas',
     'feature-atlas/requirements-linux-*.lock', 'feature-atlas/requirements-macos-*.lock',
     'feature-atlas/lib/*.py', 'feature-atlas/run.py',
     'feature-atlas/references/*.md', 'feature-atlas/ci/*.yml',
@@ -31,9 +34,9 @@ SOURCES = (
 def bundle(repo):
     files = {}
     for pattern in SOURCES:
-        folder, name = pattern.rsplit('/', 1)
+        folder, _, name = pattern.rpartition('/')
         parent = repo
-        for part in folder.split('/'):
+        for part in Path(folder).parts:
             parent /= part
             if parent.exists():
                 info = parent.lstat()
@@ -50,7 +53,7 @@ def bundle(repo):
             if not stat.S_ISREG(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 1024:
                 raise ValueError('Unexpected source link: ' + key)
             files[key] = path.read_text(encoding='utf-8')
-    for required in ('scripts/map.py', LINK, 'feature-atlas/install.py',
+    for required in ('LICENSE', *SKILL_FILES, 'scripts/map.py', LINK, 'feature-atlas/install.py',
                      'feature-atlas/bin/feature-atlas', 'feature-atlas/lib/atlas.py'):
         if required not in files:
             raise ValueError('Incomplete trusted source checkout, missing ' + required)

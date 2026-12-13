@@ -14,6 +14,8 @@ import tempfile
 
 
 PACKAGE = Path(__file__).resolve().parent
+SKILL = PACKAGE.parent / 'skills/feature-atlas'
+SKILL_FILES = ('SKILL.md', 'LICENSE', 'references/usage-ar.md')
 LAUNCHER = PACKAGE / 'bin/feature-atlas'
 EXAMPLE = PACKAGE.parent / 'examples/booking'
 
@@ -48,7 +50,8 @@ def preflight(prefix, wheelhouse):
             or sys.maxsize < 2**32 or sysconfig.get_config_var('Py_GIL_DISABLED')):
         raise ValueError('Run with GIL-enabled 64-bit CPython 3.14 and venv support.')
     if not ((PACKAGE / 'lib/living_map.py').samefile(PACKAGE.parent / 'scripts/map.py')
-            and (EXAMPLE / 'src').is_dir() and (PACKAGE / 'SKILL.md').is_file()
+            and (EXAMPLE / 'src').is_dir() and (PACKAGE.parent / 'LICENSE').is_file()
+            and all((SKILL / f).is_file() and not (SKILL / f).is_symlink() for f in SKILL_FILES)
             and (PACKAGE / 'references/usage-ar.md').is_file()
             and LAUNCHER.is_file() and os.access(LAUNCHER, os.X_OK)):
         raise ValueError('Use a complete checkout with symlinks and executable permissions preserved.')
@@ -76,9 +79,8 @@ def registration(home):
     if home.stat().st_uid != os.getuid() or not home.is_dir():
         raise ValueError('Registration requires a user-owned home directory.')
     skill = home / '.agents/skills/feature-atlas'
-    links = {skill / 'SKILL.md': PACKAGE / 'SKILL.md',
-             skill / 'references/usage-ar.md': PACKAGE / 'references/usage-ar.md',
-             home / '.local/bin/feature-atlas': LAUNCHER}
+    links = {skill / f: SKILL / f for f in SKILL_FILES}
+    links[home / '.local/bin/feature-atlas'] = LAUNCHER
     pending = {}
     for dest, source in links.items():
         parent = home

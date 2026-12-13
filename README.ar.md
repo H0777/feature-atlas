@@ -4,12 +4,15 @@
 
 تتبّع الميزة من قرار موثّق في Markdown إلى الكود الذي ينفّذها. أو ابدأ من ملف تغيّر لتعرف أي ميزات تحتاج إلى مراجعة ولماذا.
 
-[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](feature-atlas/SKILL.md) · [النسخة التجريبية 0.3.0](https://github.com/H0777/feature-atlas/releases/tag/v0.3.0)
+[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](skills/feature-atlas/SKILL.md) · [النسخة التجريبية 0.3.1](https://github.com/H0777/feature-atlas/releases/tag/v0.3.1)
 
 <picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">
   <source media="(max-width: 640px)" srcset="docs/brand/trace-f-cover-compact.svg">
-  <img src="docs/brand/trace-f-cover.svg" alt="يعرض Feature Atlas كيف تستدعي دالة تأكيد الحجز دالة إرسال الإشعار في مثال الحجز.">
+  <img src="docs/demo/feature-atlas-ar.gif" alt="يتتبّع Feature Atlas إرسال الإشعار عند تأكيد حجز ثم يعرض الميزات المتأثرة ويقترح اختبارات لها.">
 </picture>
+
+**[شاهد العرض بالعربية خلال 18 ثانية](https://github.com/H0777/feature-atlas/releases/download/v0.3.1/feature-atlas-ar.mp4)** · [جرّبه بنفسك](docs/demo/README.md) · [ترخيص MIT](LICENSE)
 
 **إذا غيّرنا `src/notices.py`، شنو نراجع؟** في مثال الحجز تظهر ثلاث ميزات، وكل وحدة لسبب مختلف:
 
@@ -35,7 +38,7 @@ python3 examples/demo.py
 
 ## تثبيت المهارة لمساعد البرمجة
 
-تساعد [مهارة Feature Atlas](feature-atlas/SKILL.md) مساعد البرمجة على تتبّع الميزة وتقدير أثر التغييرات واقتراح الاختبارات. احتفظ بالمستودع كاملاً في مجلد موثوق خارج التطبيق الذي تريد فحصه. يحتاج المثبّت إلى محرّك الخريطة ومثال الحجز أيضاً.
+تساعد [مهارة Feature Atlas](skills/feature-atlas/SKILL.md) مساعد البرمجة على تتبّع الميزة وتقدير أثر التغييرات واقتراح الاختبارات. احتفظ بالمستودع كاملاً في مجلد موثوق خارج التطبيق الذي تريد فحصه. يحتاج المثبّت إلى محرّك الخريطة ومثال الحجز أيضاً.
 
 على macOS أو Linux مع glibc، استخدم CPython 3.14 بمعمارية 64 بت مع تفعيل GIL. نفّذ الأوامر التالية من جذر المستودع.
 
@@ -50,6 +53,18 @@ python3.14 -IB feature-atlas/run.py doctor
 </div>
 
 يربط الخيار `--register` ملفات المهارة في `~/.agents/skills` والأمر في `~/.local/bin`. احذفه إذا أردت الاكتفاء بالمشغّل داخل المستودع. يشرح [الدليل العربي](feature-atlas/references/usage-ar.md) متطلبات العزل وطريقة التشغيل على Windows عبر WSL 2.
+
+**هل المحرّك مثبّت لديك؟** إذا أردت إضافة التعليمات فقط، يمكنك استخدام [أداة Skills](https://github.com/vercel-labs/skills) بدلاً من خيار `--register`. حدّد للمساعد المسار الكامل للمشغّل الموثوق.
+
+<div dir="ltr">
+
+```sh
+npx skills add H0777/feature-atlas --skill feature-atlas
+```
+
+</div>
+
+جرّب أن تسأل المساعد «إذا عدّلت ملف `src/notices.py` في مثال الحجز، ما الميزات التي أحتاج إلى إعادة اختبارها؟ افصل الروابط المباشرة عن استدعاءات الكود والميزات المخطط لها».
 
 **حالة النسخة التجريبية** — اختُبرت على Apple Silicon وLinux ARM64. ونجح التثبيت والتتبّع وتحليل الأثر على Linux x86_64 داخل آلة افتراضية. ما زال التشغيل الفعلي على Mac بمعالج Intel وعلى Windows بحاجة إلى التحقق.
 
@@ -91,7 +106,7 @@ DEMO=examples/booking
 
 ![تقرير تتبّع تأكيد الحجز: الملف src/booking.py، ورابط إلى إرسال الإشعار، ورابط وارد من التذكير المخطّط له](docs/report-preview.png)
 
-### الجديد في Feature Atlas 0.3.0
+### الجديد في Feature Atlas 0.3.1
 
 افحص التثبيت بالأمر `"$ATLAS" doctor`. جرّب `"$ATLAS" health --root "$DEMO" --scope src --bindings feature-atlas-targets.json` لفحص ميزة لها أكثر من دالة. يشرح [الدليل العربي](feature-atlas/references/usage-ar.md) فحص الروابط القديمة، ومعاينة إصلاح المسارات، وتحليل الأثر حتى خمس خطوات، وخطة الاختبارات، ومقارنة حالتين، وخيار محلّل Dart المحلي.
 
@@ -162,7 +177,7 @@ python3 "$MAP_TOOL" check --project demo --map docs/feature-map.md
 
 احفظ الخارطة في Git مع التغيير الذي تصفه. خلّوا شخصاً واحداً مسؤولاً عن الكتابة، واقرؤوا الخارطة من جديد إذا صار تعارض. القفل ينسّق الكتابة على نظام ملفات واحد، مو بين جهازين. إذا اختلفت نسختان، احتفظوا بالاثنتين وقارنوا السجلات قبل إعادة تطبيق التغيير. لا تمسحوا قفل كاتب آخر ولا تعدّلوا التاريخ الذي ولّدته الأداة.
 
-الأدوات ما تراقب الملفات بالخلفية، وما ترفع تغييرات أو تنشر تطبيقات. الأمثلة تجريبية، وماكو ترخيص مفتوح المصدر منفصل في هذا المستودع.
+الأدوات ما تراقب الملفات بالخلفية، وما ترفع تغييرات أو تنشر تطبيقات. الأمثلة تجريبية. تخضع ملفات المشروع الأصلية [لترخيص MIT](LICENSE)، وتحتفظ التبعيات الخارجية بتراخيصها الخاصة.
 
 [ملفات شعار Feature Atlas](docs/brand/)
 

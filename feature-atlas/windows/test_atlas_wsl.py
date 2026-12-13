@@ -61,14 +61,16 @@ class WslTests(unittest.TestCase):
     def test_windows_checkout(self):
         with tempfile.TemporaryDirectory() as temp:
             repo = Path(temp) / 'source'
-            for path in (guest.LAUNCHER, 'feature-atlas/install.py', 'scripts/map.py',
+            for path in (guest.LAUNCHER, 'LICENSE', *host.SKILL_FILES,
+                         'feature-atlas/install.py', 'scripts/map.py',
                          'feature-atlas/lib/atlas.py', 'feature-atlas/venv/secrets.py',
                          'feature-atlas/dart/bin/atlas_dart', '.env', host.LINK):
                 file = repo / path
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(host.TARGET.encode() if path == host.LINK else b'# text\r\n')
             payload = json.loads(host.bundle(repo))
-            self.assertEqual(len(payload), 5)
+            self.assertEqual(len(payload), 9)
+            self.assertEqual(payload['LICENSE'], payload['skills/feature-atlas/LICENSE'])
             self.assertEqual(payload[guest.LAUNCHER], '# text\n')
             if os.name != 'nt':
                 stage = Path(temp) / 'stage'
@@ -86,6 +88,10 @@ class WslTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaisesRegex(ValueError, 'Invalid release path'):
                 guest.unpack(Path(temp), {'scripts/../../untrusted': 'bad'})
+            with self.assertRaisesRegex(ValueError, 'Invalid release path'):
+                guest.unpack(Path(temp), {'skills/../../untrusted': 'bad'})
+            with self.assertRaisesRegex(ValueError, 'Invalid release path'):
+                guest.unpack(Path(temp), {'LICENSE/extra': 'bad'})
 
     def test_install_bundle_and_wheelhouse(self):
         with patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run:
@@ -94,7 +100,7 @@ class WslTests(unittest.TestCase):
         self.assertEqual(json.loads(base64.b64decode(command[-1])),
                          ['install', '--check', '--wheelhouse', r'C:\My Wheels'])
         files = json.loads(run.call_args.kwargs['input'])
-        for key in ('feature-atlas/install.py', 'feature-atlas/lib/linux_guard.py',
+        for key in ('LICENSE', *host.SKILL_FILES, 'feature-atlas/install.py', 'feature-atlas/lib/linux_guard.py',
                     'examples/booking/FEATURES.md', 'feature-atlas/requirements-linux-arm64.lock',
                     'feature-atlas/requirements-linux-x86_64.lock', 'feature-atlas/run.py',
                     'feature-atlas/requirements-macos-arm64.lock',

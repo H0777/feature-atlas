@@ -51,7 +51,10 @@ class BootstrapTests(unittest.TestCase):
         self.assertFalse(list(self.home.iterdir()))
         install.register(links)
         self.assertEqual(install.registration(self.home), {})
-        self.assertEqual(len(links), 3)
+        self.assertEqual(len(links), 4)
+        skill = self.home / '.agents/skills/feature-atlas'
+        self.assertEqual(links[skill / 'SKILL.md'], PACKAGE.parent / 'skills/feature-atlas/SKILL.md')
+        self.assertEqual((skill / 'LICENSE').read_bytes(), (PACKAGE.parent / 'LICENSE').read_bytes())
         for dest, source in links.items():
             self.assertTrue(dest.is_symlink())
             self.assertTrue(dest.samefile(source))

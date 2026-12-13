@@ -42,8 +42,13 @@ class Review(unittest.TestCase):
         self.assertIn(release.VERSION,self.call('--version'))
         fake = self.home/'fake'
         fake.mkdir()
-        (fake/'SKILL.md').write_text('---\nname: feature-atlas\nmetadata:\n  version: "0.0.1"\n---')
-        self.assertIn('skill_matches',release.doctor(fake)['failed'])
+        skill = self.home/'skills/feature-atlas'
+        skill.mkdir(parents=True)
+        (skill/'SKILL.md').write_text('---\nname: feature-atlas\nmetadata:\n  version: "0.0.1"\n---')
+        result = release.doctor(fake)
+        self.assertEqual(result['skill_version'], '0.0.1')
+        self.assertIn('skill_matches',result['failed'])
+        self.assertIn('license', result['failed'])
         self.assertIn('parser_versions',release.doctor(fake)['checks'])
         self.call('doctor','--root',str(self.project),bad=True)
 

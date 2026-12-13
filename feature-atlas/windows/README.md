@@ -1,6 +1,6 @@
 # Feature Atlas from Windows with WSL 2
 
-This optional bridge runs the Linux CLI from a Windows terminal. It does not register a skill with a Windows agent. Use a complete, **trusted** release or checkout, separate from the project you inspect. Both the bridge and the Linux installer execute code from that checkout.
+This optional bridge runs the Linux CLI from a Windows terminal. Register the [three skill files](../../skills/feature-atlas/) separately in your Windows agent and set the trusted bridge path. Use a complete, **trusted** release or checkout, separate from the project you inspect. Both the bridge and the Linux installer execute code from that checkout.
 
 ## Prerequisites
 

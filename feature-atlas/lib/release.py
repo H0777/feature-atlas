@@ -7,7 +7,7 @@ import re
 import sys
 import sysconfig
 
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 PACKAGE = Path(__file__).resolve().parents[1]
 
 
@@ -42,15 +42,26 @@ def doctor(package=PACKAGE):
     # The repository bundles a skill. A local Hermes installation has a separate
     # canonical directory, also referenced by the Codex skill symlink.
     local = package == Path.home()/'.hermes/local-tools/feature-atlas'
-    skill = Path.home()/'.hermes/skills/software-development/feature-atlas' if local else package
+    skill = (Path.home()/'.hermes/skills/software-development/feature-atlas'
+             if local else package.parent/'skills/feature-atlas')
     try:
-        body = (skill/'SKILL.md').read_text()
-    except OSError:
+        body = (skill/'SKILL.md').read_text(encoding='utf-8')
+    except (OSError, UnicodeError):
         body = ''
     version = re.search(r'''(?m)^\s*version:\s*["']?([0-9]+\.[0-9]+\.[0-9]+)''', body.split('\n---', 1)[0])
     skill_version = version[1] if version else None
     checks['skill_matches'] = skill_version == VERSION and '\nname: feature-atlas\n' in body
-    checks['reference'] = (skill/'references/usage-ar.md').is_file()
+    try:
+        license_text = (skill/'LICENSE').read_bytes()
+        checks['license'] = (b'MIT License' in license_text and '\nlicense: MIT\n' in body
+                             and (local or license_text == (package.parent/'LICENSE').read_bytes()))
+    except OSError:
+        checks['license'] = False
+    try:
+        guide = package/('docs/usage-ar.md' if local else 'references/usage-ar.md')
+        checks['reference'] = (skill/'references/usage-ar.md').read_bytes() == guide.read_bytes()
+    except OSError:
+        checks['reference'] = False
     checks['launcher'] = (package/'bin/feature-atlas').is_file()
     if local:
         for key, link, expected in (('codex', '.agents/skills/feature-atlas', skill),
@@ -64,7 +75,7 @@ def doctor(package=PACKAGE):
             paths = {p.relative_to(package).as_posix(): p for pattern in
                      ('lib/*.py', 'bin/feature-atlas', 'dart/bin/atlas_dart', 'docs/usage-ar.md')
                      for p in package.glob(pattern)}
-            paths.update({'skill/SKILL.md':skill/'SKILL.md',
+            paths.update({'skill/SKILL.md':skill/'SKILL.md', 'skill/LICENSE':skill/'LICENSE',
                           'skill/references/usage-ar.md':skill/'references/usage-ar.md'})
             checks['release_files'] = (manifest['version'] == VERSION and
                 {k: sha256(p) for k,p in paths.items()}

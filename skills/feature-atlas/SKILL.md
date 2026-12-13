@@ -1,16 +1,15 @@
 ---
 name: feature-atlas
 description: Use when tracing features. Map code and change impact. Inspect feature maps, find broken source links, review Git changes, or plan regression tests for a selected project.
-license: LicenseRef-Private
+license: MIT
 metadata:
-  version: "0.3.0"
+  version: "0.3.1"
   author: "H0777 and Hermes Agent"
-  platforms: [macos, linux, windows]
-  hermes:
-    tags: [feature-maps, impact-analysis, graphify, project-workflow]
 ---
 
 # Feature Atlas
+
+Installing this skill from a directory adds instructions only. The analysis engine requires a separate, trusted checkout of [H0777/feature-atlas](https://github.com/H0777/feature-atlas). If the engine is missing, point the user to the [setup instructions](https://github.com/H0777/feature-atlas/tree/main/feature-atlas#readme). Do not automatically download or install anything. Never execute project code.
 
 Use the trusted user installation. On macOS or Linux (including WSL 2), use `~/.local/bin/feature-atlas` or the installed tool's `bin/feature-atlas`. In Windows PowerShell use `py -3 -IB "C:\Tools\feature-atlas\feature-atlas\run.py"` as the command prefix, adjusted to the trusted installation. Use `$PWD.Path` for a Windows checkout. Never run a copy from the project being analyzed.
 

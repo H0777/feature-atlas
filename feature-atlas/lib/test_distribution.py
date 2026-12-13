@@ -27,6 +27,19 @@ class DistributionTests(unittest.TestCase):
         self.assertIn('workflow_dispatch:', template)
         self.assertNotIn('pull_request:', template)
 
+    def test_skill_is_a_single_self_contained_instructions_package(self):
+        skill = REPO / 'skills/feature-atlas'
+        self.assertFalse((PACKAGE / 'SKILL.md').exists())
+        self.assertEqual({p.relative_to(skill).as_posix() for p in skill.rglob('*') if p.is_file()},
+                         {'SKILL.md', 'references/usage-ar.md', 'LICENSE'})
+        self.assertFalse(any(p.is_symlink() for p in skill.rglob('*')))
+        self.assertEqual((skill / 'LICENSE').read_bytes(), (REPO / 'LICENSE').read_bytes())
+        guide = 'references/usage-ar.md'
+        self.assertEqual((skill / guide).read_bytes(), (PACKAGE / guide).read_bytes())
+        body = (skill / 'SKILL.md').read_text(encoding='utf-8')
+        self.assertIn('\nlicense: MIT\n', body)
+        self.assertIn('https://github.com/H0777/feature-atlas', body)
+
     def test_native_engine_is_the_repositorys_original(self):
         original = REPO / 'scripts' / 'map.py'
         atlas_import = PACKAGE / 'lib' / 'living_map.py'
