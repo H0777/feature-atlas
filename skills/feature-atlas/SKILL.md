@@ -3,7 +3,7 @@ name: feature-atlas
 description: Use when tracing features. Map code and change impact. Inspect feature maps, find broken source links, review Git changes, or plan regression tests for a selected project.
 license: MIT
 metadata:
-  version: "0.3.2"
+  version: "0.4.0"
   author: "H0777 and Hermes Agent"
 ---
 
@@ -11,9 +11,9 @@ metadata:
 
 ## Before opening a project
 
-This package contains instructions only. Use the user's verified **Feature Atlas 0.3.2** launcher outside the selected project. If it is absent or unverified, stop and refer the user to the [v0.3.2 release and verification steps](https://github.com/H0777/feature-atlas/releases/tag/v0.3.2). Setup is a separate user action. Never fetch or install software on the user's behalf. Never execute the project's code.
+This package contains instructions only. Use the user's verified **Feature Atlas 0.4.0** launcher outside the selected project. If it is absent or unverified, stop and refer the user to the [official releases](https://github.com/H0777/feature-atlas/releases) for v0.4.0 when available. Setup is a separate user action. Never fetch or install software on the user's behalf. Never execute the project's code.
 
-The user verifies the archive before extraction with GitHub CLI. For macOS or Linux the check is `gh attestation verify feature-atlas-0.3.2.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.3.2 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml`. For Windows substitute `feature-atlas-0.3.2-windows.zip`. Stop on failure. This checks the release origin. It cannot authenticate a modified installation.
+The user verifies the archive before extraction with GitHub CLI. For macOS or Linux the check is `gh attestation verify feature-atlas-0.4.0.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.4.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml`. For Windows substitute `feature-atlas-0.4.0-windows.zip`. Stop on failure. This checks the release origin. It cannot authenticate a modified installation.
 
 In the examples, replace `feature-atlas` with the verified absolute launcher path. Avoid shell aliases and project-local executables. For Windows use the trusted PowerShell bridge with WSL 2 and `$PWD.Path` for the checkout. Check `--version` and `doctor` before the first query. Require matching skill and engine versions, `ok: true`, and working isolation. Report failures and stop. Never bypass the sandbox. See `target`, `sandbox_detail` and `failed` for diagnostics.
 
@@ -26,14 +26,15 @@ Identify one approved checkout and read its agent guide for its project ID, cano
 Replace the sample project, map, file and feature values. Omit `--project` and `--map` below only if the project binding supplies them.
 
 ```sh
-feature-atlas search --root "$PWD" --project demo --map FEATURES.md --query booking --scope src
-feature-atlas trace --root "$PWD" --project demo --map FEATURES.md --feature confirm-booking --scope src --mermaid
-feature-atlas impact --root "$PWD" --project demo --map FEATURES.md --file src/notices.py --scope src --depth 2
-feature-atlas health --root "$PWD" --project demo --map FEATURES.md --scope src
+feature-atlas search --root "$PWD" --project demo --map FEATURES.md --query booking --scope src --analyzer auto
+feature-atlas trace --root "$PWD" --project demo --map FEATURES.md --feature confirm-booking --scope src --analyzer auto --mermaid
+feature-atlas impact --root "$PWD" --project demo --map FEATURES.md --file src/notices.py --scope src --analyzer auto --depth 2
+feature-atlas health --root "$PWD" --project demo --map FEATURES.md --scope src --analyzer auto
 ```
 
 - `index` works without a map. `trace` and `search` without a scope consult the map alone. Keep product decisions, structural candidates, imported test claims and actual runtime evidence separate. An empty graph cannot rule out impact.
-- For an approved Dart or Flutter scope prefer `--dart-analyzer` when `doctor` reports it available. Supply `--dart-package NAME` only for the known local package. External packages and dynamic calls can remain unresolved. Without this option Dart uses a regex extractor. Preserve warnings on cold and cached answers.
+- Prefer `--analyzer auto` on scoped code queries. Check `doctor.analyzers` for availability and `graph.analyzers` for active backends. For a subset, repeat `--analyzer NAME` with python, typescript, javascript, java, go, rust, kotlin, swift or dart. Other supported sources use Graphify. Keep options consistent across queries, baselines and test reports. Preserve warnings on cold and cached answers.
+- Treat inferred links as candidates. The eight Tree-sitter plugins use selected declarations, imports, types and inheritance. Dynamic dispatch, overloads and external dependencies can remain unresolved. For Dart, auto prefers the local Dart analyzer and warns on regex fallback. Supply `--dart-package NAME` only for the known local package. The legacy `--dart-analyzer` works separately.
 - Explicitly pass a reviewed `--bindings FILE.json` from the checkout root for precise or multiple targets. Version 2 supports repeated file and symbol targets for one feature. Treat moved lines, ambiguous symbols and out-of-scope files as uncertain. Never infer an exact binding from a suggested line. A recorded file alone does not establish which function implements the feature.
 - For `impact` separate direct, one-hop and deeper (up to `--depth 5`) structural paths, uncertain candidates, and product links. Report the path, edge direction, confidence and reasons for reviewing each important feature. Traversal is bidirectional. Use `--symbol LABEL --line N` with `--file` to restrict the starting point.
 - Use `impact --diff BASE..HEAD` only on an approved Git root. The tool compares local commits and checks the selected bytes against raw HEAD blobs. Keep the checkout stable. Never substitute `git status` or clean filters for this check. The current graph cannot reconstruct historical relationships for deleted files. Page with `--offset`, `--limit` and `next_offset`. Report excluded or omitted counts.

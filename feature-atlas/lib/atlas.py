@@ -130,7 +130,10 @@ def validate_options(a):
     if getattr(a,'baseline',None) is not None or getattr(a,'snapshot',False):
         if (a.cmd!='health' or a.baseline == '' or (a.snapshot and (a.baseline or output_format!='json' or a.offset))):
             raise ValueError('use health with either --baseline or --snapshot (JSON only)')
-    if getattr(a,'dart_package',None) is not None and not a.dart_analyzer:
+    if getattr(a,'analyzer',None):
+        if a.dart_analyzer or not a.scope:
+            raise ValueError('--analyzer requires --scope and cannot be combined with --dart-analyzer')
+    elif getattr(a,'dart_package',None) is not None and not a.dart_analyzer:
         raise ValueError('--dart-package requires --dart-analyzer')
     if getattr(a,'dart_analyzer',False) and not a.scope:
         raise ValueError('--dart-analyzer requires --scope')
@@ -198,7 +201,7 @@ def run(a):
     if a.cmd=='doctor':
         if any(getattr(a,key,None) for key in ('root','project','map','writer_approved','expect','scope','diff',
                'feature','file','query','bindings','mermaid','test_results','symbol','line','baseline','snapshot',
-               'dart_analyzer','dart_package','offset','depth')) or a.format!='json':
+               'analyzer','dart_analyzer','dart_package','offset','depth')) or a.format!='json':
             raise ValueError('doctor inspects this installation only. Use health --root ... --scope ... for a project')
         return release.doctor()
     if not isinstance(a.root, (str, Path)) or not str(a.root).strip():
@@ -213,7 +216,10 @@ def run(a):
         raise ValueError('linked impact file is not a project file')
     from ledger_access import operate
     engine, extract = backend.ENGINE_ID, backend.extract
-    if getattr(a,'dart_analyzer',False):
+    if getattr(a,'analyzer',None):
+        import analyzers
+        engine, extract = analyzers.select(a.analyzer, a.dart_package)
+    elif getattr(a,'dart_analyzer',False):
         import dart_backend
         if not dart_backend.available():
             raise ValueError('Dart analyzer unavailable. Build the local helper first.')
@@ -266,6 +272,8 @@ def run(a):
                 change_set = git_changes.changes(root, a.diff, a.scope, backend.SUPPORTED)
             graph, info = get_index(root,project,a.scope,cache_base(),engine,set(backend.SUPPORTED),extract,bound=True)
             meta = dict(info,indexed=True,engine=engine,nodes=len(graph['nodes']),edges=len(graph['edges']))
+            if getattr(a,'analyzer',None):
+                meta['analyzers'] = sorted({n.get('analyzer','graphify') for n in graph['nodes']})
             warnings = list(graph.get('warnings',[]))[:8]
             if change_set is not None:
                 git_changes.verify_checkout(root, change_set['head'], a.scope, backend.SUPPORTED)
@@ -401,6 +409,9 @@ def main():
     p.add_argument('--offset',type=int,default=0,help='first item in a health or diff page, zero-based')
     p.add_argument('--snapshot',action='store_true',help='health comparison snapshot on stdout')
     p.add_argument('--baseline',help='earlier health snapshot in a selected relative JSON file')
+    import analyzers
+    p.add_argument('--analyzer',action='append',choices=['auto', *analyzers.PLUGINS],
+                   help='use all available analyzers (auto) or repeat for individual languages')
     p.add_argument('--dart-analyzer',action='store_true',help='resolve selected Dart sources with the optional local analyzer')
     p.add_argument('--dart-package',help='current Dart package name for imports into the selected lib/ directory')
     p.add_argument('--root',help='physical checkout root (required except for doctor and cleanup)')

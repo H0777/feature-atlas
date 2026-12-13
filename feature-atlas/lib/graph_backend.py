@@ -14,12 +14,15 @@ import sys
 import tempfile
 
 
-ENGINE_ID = "graphifyy==0.9.127@0d369afe6710eb9dd22366fcca1ee28024083235/atlas-structural-v2"
-SUPPORTED = frozenset({".py", ".dart", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
-                       ".go", ".rs", ".swift", ".kt"})
-# Provisioned from PyPI wheels matching the pinned upstream uv.lock. No
+ENGINE_ID = "graphifyy==0.9.127@0d369afe6710eb9dd22366fcca1ee28024083235/atlas-structural-v3"
+if __name__ == "__main__":
+    # -I removes the script directory. Only this installed directory supplies plugins.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from analyzers import BY_SUFFIX
+SUPPORTED = frozenset(BY_SUFFIX)
+# Provisioned from hash-locked PyPI wheels, including the Atlas Java grammar. No
 # `graphify install`, optional hosted/semantic SDK, browser, or automatic fetch.
-_PINS = {"graphifyy": "0.9.127", "networkx": "3.7", "tree-sitter": "0.25.2",
+_PINS = {"tree-sitter-java": "0.23.5", "graphifyy": "0.9.127", "networkx": "3.7", "tree-sitter": "0.25.2",
          "tree-sitter-python": "0.25.0", "tree-sitter-javascript": "0.25.0",
          "tree-sitter-typescript": "0.23.2", "tree-sitter-go": "0.25.0",
          "tree-sitter-rust": "0.24.2", "tree-sitter-kotlin": "1.1.0", "tree-sitter-swift": "0.7.4"}
@@ -127,9 +130,13 @@ def _worker():
 
     if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode and sys.prefix != sys.base_prefix):
         raise RuntimeError("the parser requires an isolated, no-site virtual environment")
-    # Import only the trusted adapter before the sandbox drops access to it.
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    # Import only the trusted adapters before the sandbox drops access to them.
     from parse_facts import FileFacts
+    request = json.load(sys.stdin)
+    if request.get("plugins"):
+        from analyzers import load
+        from symbol_graph import build
+        adapters = load(request["plugins"])
     root, work = Path.cwd(), Path(os.environ["TMPDIR"])
     _confine(work, root)
     sys.path.pop(0)
@@ -140,8 +147,15 @@ def _worker():
         if site_packages not in sys.path:
             sys.path.append(site_packages)
     _verify_runtime()
+    if request.get("plugins"):
+        graph = build(request["files"], adapters, MAX_NODES, MAX_EDGES, MAX_LABEL, _OutputLimit)
+        payload = json.dumps({"graph": graph, "facts": {}, "reused": 0},
+                             separators=(",", ":"), ensure_ascii=False).encode()
+        if len(payload) > MAX_GRAPH_BYTES:
+            raise _OutputLimit()
+        sys.stdout.buffer.write(payload)
+        return
     upstream = importlib.import_module("graphify.extract")
-    request = json.load(sys.stdin)
     names = request["files"]
     # The pinned sequential extractor consults these hooks before its corpus
     # passes. The worker is single-use; no shared interpreter is patched.
@@ -187,7 +201,7 @@ def extract(root: Path, files: list[str]) -> dict:
     return extract_incremental(root, files, {})[0]
 
 
-def extract_incremental(root: Path, files: list[str], previous: dict) -> tuple[dict, dict, int]:
+def extract_incremental(root: Path, files: list[str], previous: dict, *, plugins=()) -> tuple[dict, dict, int]:
     """Reuse approved parser facts only; always link the entire current corpus."""
     root = root.resolve(strict=True)
     if len(files) > MAX_FILES:
@@ -239,12 +253,14 @@ def extract_incremental(root: Path, files: list[str], previous: dict) -> tuple[d
         result = subprocess.run(
             [sys.executable, "-IBS", str(Path(__file__).resolve()), "--worker"], cwd=corpus,
             env={"HOME": str(private), "TMPDIR": str(private), "PATH": ""}, umask=0o077,
-            input=json.dumps({"files": names, "previous": previous}, separators=(",", ":")).encode(),
+            input=json.dumps({"files": names, "previous": previous, "plugins": plugins}, separators=(",", ":")).encode(),
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120,
         )
     if result.returncode == 65:
         raise ValueError("Graphify output limit exceeded; narrow the scope")
     if result.returncode:
+        if plugins:
+            raise RuntimeError("Offline analyzer worker failed; check the plugin installation")
         raise RuntimeError("Offline Graphify worker failed; check its pinned runtime")
     output = json.loads(result.stdout)
     return output["graph"], output["facts"], output["reused"]

@@ -1,4 +1,4 @@
-# دليل Feature Atlas 0.3.2
+# دليل Feature Atlas 0.4.0
 
 ابدأ من مجلد المشروع المصرّح لك بفحصه. خريطة Markdown تسجل قرارات المنتج، والفهرس يصف علاقات الكود داخل النطاق المحدد. تبقى نتائج الاختبار المستوردة منفصلة عن الاثنين. وجود علاقة بين دالتين لا يثبت أن التطبيق يعمل.
 
@@ -6,18 +6,18 @@
 
 حزمة المهارة من دليل المهارات تتضمن التعليمات والدليل والترخيص فقط. يحتاج التحليل إلى محرّك منفصل. إذا كنت تملك نسخة موثوقة سبق التحقق منها، استخدم المسار المطلق لمشغّلها خارج المشروع. يُقصد بالأمر `feature-atlas` في الأمثلة هذا المشغّل. تجنّب تشغيل أي نسخة من داخل المشروع الذي تفحصه.
 
-للتثبيت الأول اختر حزمة نظامك من [إصدار 0.3.2](https://github.com/H0777/feature-atlas/releases/tag/v0.3.2). قبل فكّها أو تشغيل أي ملف منها، نفّذ أمر نظامك في مجلد الحزمة باستخدام أداة GitHub CLI الموثوقة.
+للتثبيت من إصدار عام، اختر حزمة نظامك للإصدار 0.4.0 عند توفرها في [صفحة الإصدارات](https://github.com/H0777/feature-atlas/releases). لا تحمل حزم التطوير المحلية شهادة بناء من GitHub. قبل فكّها أو تشغيل أي ملف منها، نفّذ أمر نظامك في مجلد الحزمة باستخدام أداة GitHub CLI الموثوقة.
 
 على macOS وLinux
 
 ```sh
-gh attestation verify feature-atlas-0.3.2.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.3.2 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.4.0.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.4.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 ```
 
 على Windows
 
 ```powershell
-gh attestation verify feature-atlas-0.3.2-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.3.2 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.4.0-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.4.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 if ($LASTEXITCODE -ne 0) { throw 'Release verification failed' }
 ```
 
@@ -62,7 +62,7 @@ py -3 -IB .\feature-atlas\run.py --distro Ubuntu trace --root '.\examples\bookin
 
 يختار المثبّت ملف الاعتماد وفق النظام والمعالج ويتحقق من بصمات الحزم ويجرّب تتبّع الحجز. يحتاج التثبيت الأول إلى PyPI، أو مرّر `--wheelhouse DIR` بعد `install` إذا كانت لديك الحزم الموافقة لملف القفل. يحتاج Windows حزم Linux الخاصة بمعمارية التوزيعة. لا يتطلب التحليل اتصالاً بالشبكة. تحتاج مقارنة التغييرات إلى Git، ويُبنى محلّل Dart الدلالي الاختياري على نظام تشغيل المحرّك نفسه.
 
-بعد التثبيت تأكد من تطابق إصدار المهارة والمحرك مع `0.3.2` ومن أن `ok` تساوي `true`. يفحص `doctor` بيئة التشغيل دون فحص المشروع ولا يثبت أصالة الحزمة. يعرض في `target` النظام والمعالج، وفي `sandbox_detail` نتيجة اختبار العزل داخل عملية مؤقتة. إذا فشل الاختبار، استخدم نظاماً يوفّر العزل المطلوب. تعمل أداة Markdown المستقلة `scripts/map.py` مع Python 3.9 أو أحدث دون محرّك التحليل.
+بعد التثبيت تأكد من تطابق إصدار المهارة والمحرك مع `0.4.0` ومن أن `ok` تساوي `true`. يفحص `doctor` بيئة التشغيل دون فحص المشروع ولا يثبت أصالة الحزمة. يعرض في `target` النظام والمعالج، وفي `sandbox_detail` نتيجة اختبار العزل داخل عملية مؤقتة. إذا فشل الاختبار، استخدم نظاماً يوفّر العزل المطلوب. تعمل أداة Markdown المستقلة `scripts/map.py` مع Python 3.9 أو أحدث دون محرّك التحليل.
 
 ## مثال الحجز على جهاز التثبيت
 
@@ -139,6 +139,19 @@ feature-atlas impact --root "$PWD" --diff main..HEAD --scope src --depth 2 --lim
 
 استبدل القيم المؤقتة بالبصمات الفعلية. يُطبع التقرير على المخرج القياسي بصيغة JSON أو HTML محلي بلا سكربتات عبر `--format html`. لا تشارك أسماء المشاريع ومسارات الملفات ونتائج الاختبارات خارج نطاق الصلاحية.
 
+## محلّلات اللغات
+
+يعرض `feature-atlas doctor` الإضافات المتاحة وامتداداتها في `analyzers`. من جذر المشروع، اختر مجلد الكود المسموح بفحصه مكان `src`.
+
+```sh
+feature-atlas index --root "$PWD" --scope src --analyzer auto
+feature-atlas index --root "$PWD" --scope src --analyzer javascript --analyzer typescript
+```
+
+يختار الأمر الأول الإضافات المثبّتة حسب امتداد الملف. يفعّل الثاني إضافتَي JavaScript وTypeScript معاً لتتبّع الاستيراد بينهما، ويستخدم Graphify لبقية الملفات المدعومة. يمكنك اختيار `python` أو `java` أو `go` أو `rust` أو `kotlin` أو `swift` أو `dart` بالطريقة نفسها. من دون الخيار يبقى السلوك السابق. اختَر الإعداد نفسه عند استخدام `trace` و`impact` و`health` ومقارنة تقارير الاختبار.
+
+تظهر المحلّلات المستخدمة في `graph.analyzers`. تستنتج إضافات Tree-sitter الثماني العلاقات من التعريفات والاستيراد والأنواع والوراثة. راجع الروابط الموسومة `INFERRED`، خصوصاً مع الاستدعاءات الديناميكية أو الحزم الخارجية. قد يتجاوز المحلّل بعض الاستدعاءات الملتبسة مع تحذير. تبقى هذه النتائج تقديرية حتى لو لم يظهر تحذير. يُعاد استخدام الفهرس عند تطابق البصمة، وتُحلل مصادر الإضافات مجدداً عند تغيّرها.
+
 ## Dart وFlutter والفهرسة التدريجية
 
 ```sh
@@ -146,9 +159,9 @@ feature-atlas index --root "$PWD" --scope lib --dart-analyzer --dart-package boo
 feature-atlas impact --root "$PWD" --scope lib --file lib/app.dart --depth 2 --dart-analyzer --dart-package booking_app
 ```
 
-استخدم اسم الحزمة الحقيقي عند استيراد ملفاتها بصيغة `package:booking_app/`. يمكن حذف `--dart-package` عند استخدام مسارات نسبية. محلّل Dart المحلي يربط تعريفات واستدعاءات ضمن المصادر المحددة ومكتبات SDK. قد تغيب الاستدعاءات الديناميكية أو التابعة لحزم Flutter الخارجية. من دون `--dart-analyzer` يستخدم Graphify تعابير نمطية محدودة. احتفظ بتحذيرات التحليل في كل الحالات.
+استخدم اسم الحزمة الحقيقي عند استيراد ملفاتها بصيغة `package:booking_app/`. يمكن حذف `--dart-package` عند استخدام مسارات نسبية. محلّل Dart المحلي يربط تعريفات واستدعاءات ضمن المصادر المحددة ومكتبات SDK. قد تغيب الاستدعاءات الديناميكية أو التابعة لحزم Flutter الخارجية. يختار `--analyzer auto` محلّل Dart إذا توفّر ويعود إلى التعابير النمطية مع تحذير عند غيابه. يتطلّب `--analyzer dart` وجوده. استخدم الخيار القديم `--dart-analyzer` منفرداً. احتفظ بتحذيرات التحليل في كل الحالات.
 
-تتوفر الفهرسة البنيوية أيضاً لـ Python وJavaScript وTypeScript وGo وRust وSwift وKotlin. افحص `files_reused` و`files_reparsed` و`rebuild_strategy`. يعيد المحرك استخدام معلومات الملفات المؤهلة غير المتغيّرة ثم يربط النطاق من جديد. قد يحتاج إلى إعادة تحليل كاملة عند تغيّر قائمة الملفات أو ظهور تحذيرات. يعيد تحليل JavaScript وTypeScript وملفات Dart الدلالية بعد تغيّر النطاق. الحد 64 نطاقاً و1000 ملف و1 MiB للملف و16 MiB للإجمالي.
+تتوفر الفهرسة البنيوية أيضاً لـ Python وJavaScript وTypeScript وJava وGo وRust وSwift وKotlin. افحص `files_reused` و`files_reparsed` و`rebuild_strategy`. يعيد المحرك استخدام معلومات الملفات المؤهلة غير المتغيّرة ثم يربط النطاق من جديد. قد يحتاج إلى إعادة تحليل كاملة عند تغيّر قائمة الملفات أو ظهور تحذيرات. يعيد تحليل JavaScript وTypeScript وملفات Dart الدلالية بعد تغيّر النطاق. الحد 64 نطاقاً و1000 ملف و1 MiB للملف و16 MiB للإجمالي.
 
 ## حماية الملفات المؤقتة
 

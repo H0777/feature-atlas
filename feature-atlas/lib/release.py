@@ -7,7 +7,7 @@ import re
 import sys
 import sysconfig
 
-VERSION = '0.3.2'
+VERSION = '0.4.0'
 PACKAGE = Path(__file__).resolve().parents[1]
 
 
@@ -17,7 +17,7 @@ def sha256(path):
 
 
 def doctor(package=PACKAGE):
-    import graph_backend
+    import graph_backend, analyzers
     checks = {}
     import host_runtime
     try:
@@ -87,4 +87,5 @@ def doctor(package=PACKAGE):
             'target':target, 'environment':host_runtime.environment(sys.platform, platform.release()),
             'sandbox_detail':sandbox_detail,
             'system':platform.system(), 'machine':platform.machine(), 'python':platform.python_version(),
+            'analyzers':analyzers.catalog(dart, checks['parser_versions']),
             'dart_analyzer_available':bool(dart), 'project_checked':False}

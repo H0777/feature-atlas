@@ -6,22 +6,22 @@
 
 ## Verify the release
 
-Choose the matching archive from [v0.3.2](https://github.com/H0777/feature-atlas/releases/tag/v0.3.2). Verify the **unopened archive** with a trusted [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) before extracting it or running any bundled code. Use one command for your platform.
+For a published build, choose v0.4.0 from [GitHub Releases](https://github.com/H0777/feature-atlas/releases) when available. Local development archives have no GitHub attestation. Verify the **unopened archive** with a trusted [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) before extracting it or running any bundled code. Use one command for your platform.
 
 **macOS and Linux**
 
 ```sh
-gh attestation verify feature-atlas-0.3.2.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.3.2 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.4.0.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.4.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 ```
 
 **Windows PowerShell**
 
 ```powershell
-gh attestation verify feature-atlas-0.3.2-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.3.2 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.4.0-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.4.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 if ($LASTEXITCODE -ne 0) { throw 'Release verification failed' }
 ```
 
-Stop on any error. The attestation binds the archive digest to this repository, tag and build workflow. For a particular trusted commit, also pass `--source-digest` with its full Git SHA. To check the standalone instructions or checksum manifest, substitute `feature-atlas-skill-0.3.2.zip` or `SHA256SUMS` for the archive name. A checksum from the same unverified source alone cannot establish origin.
+Stop on any error. The attestation binds the archive digest to this repository, tag and build workflow. For a particular trusted commit, also pass `--source-digest` with its full Git SHA. To check the standalone instructions or checksum manifest, substitute `feature-atlas-skill-0.4.0.zip` or `SHA256SUMS` for the archive name. A checksum from the same unverified source alone cannot establish origin.
 
 Extract into a new user-owned directory. Keep the launcher outside the inspected project. The `doctor` command checks the runtime after setup. It cannot detect every change to an installed copy. If in doubt, start from a freshly verified archive. For offline transfer, verify on a connected trusted machine and compare SHA-256 hashes after copying.
 
@@ -92,7 +92,7 @@ These commands do not change the example. `reminder-plan` stays `planned`; `acce
 
 ## Review and recovery
 
-Feature Atlas 0.3.2 includes a [discoverable skill](../skills/feature-atlas/SKILL.md). Install its `SKILL.md`, `LICENSE` and `references/usage-ar.md` together, and point the trusted user-local launcher at a separate tool checkout with its own virtual environment. Run `"$ATLAS" --version` and `"$ATLAS" doctor`. Doctor checks the host, worker confinement in a child process, pins, local skill version and optional Dart availability. It exits nonzero for a failed core check. It never inspects the target project.
+Feature Atlas 0.4.0 includes a [discoverable skill](../skills/feature-atlas/SKILL.md). Install its `SKILL.md`, `LICENSE` and `references/usage-ar.md` together, and point the trusted user-local launcher at a separate tool checkout with its own virtual environment. Run `"$ATLAS" --version` and `"$ATLAS" doctor`. Doctor checks the host, worker confinement in a child process, pins, local skill version and optional Dart availability. It exits nonzero for a failed core check. It never inspects the target project.
 
 ```sh
 "$ATLAS" health --root "$DEMO" --scope src --bindings feature-atlas-targets.json
@@ -150,10 +150,14 @@ Choose an existing map explicitly with `--project ID --map relative/file.md`, or
 
 The original map CLI and Atlas share the Markdown format, **not write tokens**. An Atlas token is bound to the project, checkout, path and current file contents; neither the native digest nor the literal `missing` is an Atlas write token. Do not retry writes blindly. If Atlas reports `scope_changed_after_write`, the map was saved and verified; recheck the checkout and run `trace`, not `sync`. Never remove a foreign writer lock.
 
+## Language plugins
+
+For scoped code queries, add `--analyzer auto` to select installed language plugins by file extension. See `doctor` for availability. Use repeated named options such as `--analyzer python --analyzer java` for a subset. Other supported files keep Graphify extraction. The [plugin guide](references/plugins.md) covers all nine languages, resolution limits, caches and extending the registry.
+
 ## Analysis limits
 
 - A recorded source file is a starting point, not a claim that every symbol in it implements the feature. Missing edges do not rule out impact, especially across unselected files or dynamic calls.
-- Extracts Python, JavaScript/TypeScript, Go, Rust, Swift and Kotlin in the supported scope. Dart defaults to Graphify regex extraction. Build the [optional local Dart analyzer](dart/README.md) and use `--dart-analyzer` for resolved calls, adding `--dart-package NAME` for local package imports. Inspect warnings even on cache hits.
+- Extracts Python, JavaScript/TypeScript, Java, Go, Rust, Swift and Kotlin in the supported scope. Dart defaults to Graphify regex extraction. Build the [optional local Dart analyzer](dart/README.md) and use `--dart-analyzer` for resolved calls, adding `--dart-package NAME` for local package imports. Inspect warnings even on cache hits.
 - Up to 64 scopes, 1,000 candidate files, 1 MiB per file and 16 MiB of total input. Narrow the scope instead of including a whole home directory, backups, exports or customer data. Filename/content filters are not proof that a source file is free of secrets.
 - Derived facts stay under `~/.cache/feature-atlas/v1/`. Check `files_reused`, `files_reparsed` and `rebuild_strategy` (full_scope, incremental, verified_cache_reuse). Atlas hashes the selection, reuses eligible unchanged parses and recomputes cross-file links. Changes to the file list or engine invalidate reusable facts. Partial parses, unusual metadata, JS/TS and semantic Dart units may require reanalysis. No speedup is guaranteed. Keep projects with different trust boundaries in separate OS accounts. Processes sharing an account share its file access.
 

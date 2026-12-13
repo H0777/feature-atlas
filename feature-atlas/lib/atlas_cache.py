@@ -33,6 +33,9 @@ LOCK_TIMEOUT_SECONDS = 30.0
 _NAMESPACE = 'feature-atlas-v2'
 # Never persist raw parser diagnostics: upstream notices can contain arbitrary source text.
 _PUBLIC_NOTICES = frozenset(("Edges with ambiguous upstream identifiers were omitted.",
+    'Language plugins infer links within selected sources. Dynamic calls and external symbols may be missing.',
+    'Language plugins reported syntax errors. The graph is partial.',
+    'Language plugins omitted ambiguous links.',
     "Dart analyzer resolved only selected sources and SDK libraries; external packages and dynamic calls may be missing.",
     "Dart analyzer reported errors; the structural graph is partial.",
     "Dart uses Graphify's regex structural extractor, not a Dart AST; calls and imports can be incomplete.",
@@ -495,7 +498,7 @@ def _same_cache_directory(path, fd):
     raise ValueError('cache directory changed or was redirected')
 
 
-def _remove_stage(parent, name, stage_fd):
+def _remove_stage(parent, name, stage_fd, *, pinned=False):
     # FD-relative cleanup can never chmod or descend through a redirected pathname.
     # A stopped extraction may contain both the input tree and the parser's copy.
     remaining = 2 * 32_000
@@ -507,8 +510,12 @@ def _remove_stage(parent, name, stage_fd):
         st = os.fstat(child)
         if st.st_uid != os.geteuid() or st.st_mode & 0o077:
             raise ValueError('cache staging directory is not private')
-        if not os.path.samestat(st, os.stat(entry, dir_fd=directory, follow_symlinks=False)):
-            raise ValueError('cache directory changed or was redirected')
+        # A live indexer pins its own stage before any source is copied.
+        # If renamed, scrub that same descriptor and still reject the new
+        # name before rmdir. Orphan recovery has no prior identity to trust.
+        if depth or not pinned:
+            if not os.path.samestat(st, os.stat(entry, dir_fd=directory, follow_symlinks=False)):
+                raise ValueError('cache directory changed or was redirected')
         os.fchmod(child, 0o700)
         with os.scandir(child) as listing:
             for item in listing:
@@ -598,6 +605,8 @@ def _watch_stage(parent, stage, lock, name):
     # process lives, a competing recovery cannot reap the stage underneath us.
     if not re.fullmatch(r'snapshot-[0-9a-f]{32}', name):
         raise ValueError('invalid stage')
+    if not os.path.samestat(os.fstat(stage), os.stat(name, dir_fd=parent, follow_symlinks=False)):
+        raise ValueError('cache directory changed or was redirected')
     _private_file(os.fstat(lock))
     if not os.path.samestat(os.fstat(lock), os.stat('index.lock', dir_fd=parent, follow_symlinks=False)):
         raise ValueError('cache lock changed')
@@ -605,13 +614,14 @@ def _watch_stage(parent, stage, lock, name):
     os.write(1, b'1')
     # The only writer belongs to the indexer. Even SIGKILL closes its pipe.
     if os.read(0, 1) == b'':
-        _remove_stage(parent, name, stage)
+        _remove_stage(parent, name, stage, pinned=True)
 
 
 @contextmanager
 def _guarded_stage(parent, stage, lock, name):
     # Start the independent cleanup process before writing any source bytes.
     # It inherits only the pinned directories, lock and control streams.
+    ready = False
     try:
         with subprocess.Popen(
             [sys.executable, '-IBS', str(Path(__file__).resolve()), '--watch-stage',
@@ -621,12 +631,13 @@ def _guarded_stage(parent, stage, lock, name):
         ) as guard:
             if guard.stdout.read(1) != b'1':
                 raise RuntimeError('could not start private snapshot cleanup')
+            ready = True
             try:
                 yield
             finally:
                 # Normal cleanup is synchronous. EOF without this byte means
                 # the parent died before removing its own snapshot.
-                _remove_stage(parent, name, stage)
+                _remove_stage(parent, name, stage, pinned=True)
                 try:
                     guard.stdin.write(b'1')
                     guard.stdin.flush()
@@ -639,7 +650,7 @@ def _guarded_stage(parent, stage, lock, name):
         except FileNotFoundError:
             pass
         else:
-            _remove_stage(parent, name, stage)
+            _remove_stage(parent, name, stage, pinned=ready)
 
 
 @contextmanager

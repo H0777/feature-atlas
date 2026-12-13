@@ -84,6 +84,10 @@ Append `> impact.html` only if you intend to create or overwrite that file. The 
 
 ![Feature Atlas trace for confirm-booking, showing src/booking.py, its link to notice-delivery and the incoming reminder-plan link](docs/report-preview.png)
 
+### Language plugins in Feature Atlas 0.4.0
+
+Try `"$ATLAS" trace --root "$DEMO" --scope src --feature confirm-booking --analyzer auto`. Nine language adapters share one graph. The [plugin guide](feature-atlas/references/plugins.md) lists coverage, limitations and the steps to add a language.
+
 ### Feature Atlas 0.3.2
 
 Release archives now have signed build provenance. A separate process removes temporary source copies if indexing stops unexpectedly. After a power loss, use [cleanup](feature-atlas/README.md#recover-interrupted-indexing) to recover abandoned stages.

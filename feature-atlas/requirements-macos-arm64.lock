@@ -29,3 +29,5 @@ tree-sitter-rust==0.24.2 --hash=sha256:01a46622735498493f29f3e628a90de95c96a07bf
 tree-sitter-kotlin==1.1.0 --hash=sha256:910b41a580dae00d319e555075f3886a41386d1067931b14c7de504eeae3ae2a
 # tree_sitter_swift-0.7.4-cp38-abi3-macosx_11_0_arm64.whl
 tree-sitter-swift==0.7.4 --hash=sha256:62ce592607fa532687a2d4656a90db2f04cbc197e34077038bca2e47073b6db7
+# tree_sitter_java-0.23.5-cp39-abi3-macosx_11_0_arm64.whl
+tree-sitter-java==0.23.5 --hash=sha256:24acd59c4720dedad80d548fe4237e43ef2b7a4e94c8549b0ca6e4c4d7bf6e69
