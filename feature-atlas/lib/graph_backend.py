@@ -15,10 +15,12 @@ import tempfile
 
 
 ENGINE_ID = "graphifyy==0.9.127@0d369afe6710eb9dd22366fcca1ee28024083235/atlas-structural-v3"
-if __name__ == "__main__":
-    # -I removes the script directory. Only this installed directory supplies plugins.
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-from analyzers import BY_SUFFIX
+# Isolated launchers may load the backend directly by file path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    from analyzers import BY_SUFFIX
+finally:
+    sys.path.pop(0)
 SUPPORTED = frozenset(BY_SUFFIX)
 # Provisioned from hash-locked PyPI wheels, including the Atlas Java grammar. No
 # `graphify install`, optional hosted/semantic SDK, browser, or automatic fetch.
@@ -131,6 +133,7 @@ def _worker():
     if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode and sys.prefix != sys.base_prefix):
         raise RuntimeError("the parser requires an isolated, no-site virtual environment")
     # Import only the trusted adapters before the sandbox drops access to them.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     from parse_facts import FileFacts
     request = json.load(sys.stdin)
     if request.get("plugins"):

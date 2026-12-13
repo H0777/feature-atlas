@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -108,6 +109,17 @@ class AnalyzerTests(unittest.TestCase):
                       'main.cjs': "const m=require('./m.cjs'); function go(){m.send()}"})
         self.assertEqual({(s['file'], t['label']) for s,r,t in self.edges if r=='calls'},
                          {('m.py','.save()'), ('n.js','.save()'), ('main.cjs','send()')})
+
+    def test_isolated_backend_import_and_source_shadowing(self):
+        probe = ("import runpy,sys; before = sys.path[:]; "
+                 "mod = runpy.run_path(sys.argv[1]); "
+                 "assert '.java' in mod['SUPPORTED'] and before == sys.path")
+        (self.root/'analyzers.py').write_text("raise SystemExit('project module ran')")
+        subprocess.run([sys.executable, '-IB', '-c', probe, graph_backend.__file__],
+                       cwd=self.root, check=True, timeout=10)
+        graph = self.analyze({'plugin_python.py': 'raise SystemExit(1)\\ndef run(): pass',
+                              'entry.py': 'from plugin_python import run\\ndef submit(): run()'})
+        self.assertTrue(any(e['relation']=='calls' for e in graph['edges']))
 
     def test_registry_and_cache_keys(self):
         self.assertEqual(set(analyzers.BY_SUFFIX), graph_backend.SUPPORTED)
