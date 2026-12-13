@@ -46,13 +46,13 @@ python3 examples/demo.py
 
 ```sh
 python3.14 -IB feature-atlas/run.py install --check
-python3.14 -IB feature-atlas/run.py install --register
+python3.14 -IB feature-atlas/run.py install
 python3.14 -IB feature-atlas/run.py doctor
 ```
 
 </div>
 
-يربط الخيار `--register` ملفات المهارة في `~/.agents/skills` والأمر في `~/.local/bin`. احذفه إذا أردت الاكتفاء بالمشغّل داخل المستودع. يشرح [الدليل العربي](feature-atlas/references/usage-ar.md) متطلبات العزل وطريقة التشغيل على Windows عبر WSL 2.
+حدّد للمساعد المسار المطلق للمشغّل في مجلد الأداة الموثوق. أضف `--register` لأمر التثبيت فقط إذا أردت روابط دائمة للأمر والمهارة. راجع [صلاحيات المشروع والروابط والتنظيف](docs/safe-setup.md#الاستخدام-مع-مشروع) و[متطلبات العزل والتشغيل على Windows عبر WSL 2](feature-atlas/references/usage-ar.md).
 
 **هل المحرّك مثبّت لديك؟** إذا أردت إضافة التعليمات فقط، يمكنك استخدام [أداة Skills](https://github.com/vercel-labs/skills) بدلاً من خيار `--register`. حدّد للمساعد المسار الكامل للمشغّل الموثوق.
 

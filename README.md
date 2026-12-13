@@ -38,11 +38,11 @@ The [Feature Atlas skill](skills/feature-atlas/SKILL.md) teaches a coding agent 
 
 ```sh
 python3.14 -IB feature-atlas/run.py install --check
-python3.14 -IB feature-atlas/run.py install --register
+python3.14 -IB feature-atlas/run.py install
 python3.14 -IB feature-atlas/run.py doctor
 ```
 
-Registration links the skill into `~/.agents/skills` and the command into `~/.local/bin`. Omit `--register` to keep the CLI in the checkout. See [setup and isolation requirements](feature-atlas/README.md#set-up-a-trusted-tool-checkout) or use the [Windows launcher with WSL 2](feature-atlas/windows/README.md).
+Use the absolute launcher path in the verified tool directory. Only add `--register` to the install command if you want persistent command and skill links. [Review links, project permissions and cleanup](docs/safe-setup.md) before use. See [setup and isolation requirements](feature-atlas/README.md#set-up-a-trusted-tool-checkout) or use the [Windows launcher with WSL 2](feature-atlas/windows/README.md).
 
 **Already have the CLI?** You can install just the instructions with the [Skills CLI](https://github.com/vercel-labs/skills). Use this as an alternative to `--register` and give the agent the trusted launcher's absolute path.
 
