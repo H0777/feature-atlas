@@ -32,14 +32,18 @@ def scoped(value):
             need(not part.endswith((' ','.')) and not any(c in part for c in '*?|')
                  and not re.fullmatch(r'(?:CON|PRN|AUX|NUL|CONIN[$]|CONOUT[$]|(?:COM|LPT)[1-9¹²³])',device),
                  'invalid Windows path component')
-    absolute=Path.cwd()/p
+    root=Path.cwd()
     if os.name=='nt':
-        current=Path.cwd()
+        # Windows TEMP may use a DOS short name for an ancestor (RUNNER~1).
+        # Normalize only the trusted working directory, never user-supplied parts.
+        root=root.resolve(strict=True)
+        current=root
         for part in p.parts:
             current/=part
             try:info=current.lstat()
             except FileNotFoundError:break
             need(not info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT,'reparse points are not supported')
+    absolute=root/p
     need(absolute.resolve()==absolute,'symlinks are not supported')
     return absolute
 

@@ -63,6 +63,17 @@ class MapTests(unittest.TestCase):
         for other in ('C:/bad.md',r'C:\bad.md',r'..\bad.md','/root.md','file.md:stream.md'):
             self.assertNotEqual(call(self.root,'read',path=other).returncode,0)
     @unittest.skipUnless(os.name=='nt','Windows filename semantics')
+    def test_windows_junction(self):
+        with tempfile.TemporaryDirectory() as other:
+            link=self.root/'junction'
+            subprocess.run(['cmd.exe','/d','/c','mklink','/J',str(link),other],check=True,capture_output=True)
+            try:
+                r=call(self.root,'init','missing',path='junction/escape.md')
+                self.assertIn('reparse points',r.stderr)
+                self.assertFalse((Path(other)/'escape.md').exists())
+            finally:
+                link.rmdir()
+    @unittest.skipUnless(os.name=='nt','Windows filename semantics')
     def test_windows_aliases(self):
         for path in ('Aux.md','com1.md','AUX .md','lpt¹.md','CONOUT$.md','folder./map.md','uploads /file.md'):
             self.assertNotEqual(call(self.root,'read',path=path).returncode,0,path)

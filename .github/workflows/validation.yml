@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   engine:
+    name: Engine on ${{ matrix.target }}
     strategy:
       fail-fast: false
       matrix:
@@ -46,6 +47,16 @@ jobs:
           python -IB -m unittest discover -s feature-atlas/tests
           feature-atlas/venv/bin/python -IB -m unittest discover -s feature-atlas/lib -v
           feature-atlas/bin/feature-atlas trace --root examples/booking --feature confirm-booking --scope src
+      - name: Exercise guest installation and launch on native Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if [ ! -e /usr/local/bin/python3.14 ]; then
+            sudo ln -s "$(command -v python)" /usr/local/bin/python3.14
+          fi
+          python -IB -c 'import sys,pathlib; sys.path.insert(0,"feature-atlas/windows"); import atlas_wsl; sys.stdout.buffer.write(atlas_wsl.bundle(pathlib.Path.cwd()))' |
+            /usr/bin/python3 -IB feature-atlas/windows/wsl_guest.py "$(printf '["install"]' | base64 -w0)"
+          /usr/bin/python3 -IB feature-atlas/windows/wsl_guest.py "$(printf '["doctor"]' | base64 -w0)"
   windows-client:
     runs-on: windows-2025
     timeout-minutes: 10
@@ -60,10 +71,30 @@ jobs:
         run: python -IB scripts/test_map.py
       - name: Test WSL command forwarding and Windows paths
         run: python -IB -m unittest discover -s feature-atlas/windows
-      - name: Inspect available WSL hosts
+      - name: Check WSL 2 availability on this host
+        id: wsl
         shell: pwsh
         run: |
           wsl.exe --version
-          wsl.exe --list --online
           Get-CimInstance Win32_Processor | Select-Object Name,VirtualizationFirmwareEnabled,VMMonitorModeExtensions
-          exit 0
+          $feature = Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform
+          Write-Host "VirtualMachinePlatform $($feature.State)"
+          if ($feature.State -ne "Enabled") {
+            Write-Warning "Live WSL 2 test skipped. VirtualMachinePlatform is disabled on this host."
+            "WSL 2 launch unavailable. VirtualMachinePlatform is disabled." >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          "available=true" >> $env:GITHUB_OUTPUT
+      - name: Test live WSL 2 bridge on capable hosts
+        if: steps.wsl.outputs.available == 'true'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          wsl.exe --install -d Ubuntu-26.04 --no-launch --web-download
+          wsl.exe -d Ubuntu-26.04 -u root --exec useradd -m atlas
+          wsl.exe -d Ubuntu-26.04 -u root --exec apt-get update
+          wsl.exe -d Ubuntu-26.04 -u root --exec apt-get install -y python3.14-venv libseccomp2
+          wsl.exe --manage Ubuntu-26.04 --set-default-user atlas
+          python -IB feature-atlas/run.py --distro Ubuntu-26.04 install
+          python -IB feature-atlas/run.py --distro Ubuntu-26.04 doctor
+          python -IB feature-atlas/run.py --distro Ubuntu-26.04 trace --root examples/booking --feature confirm-booking --scope src
