@@ -6,7 +6,7 @@
 
 ## Verify the release
 
-For a published build, choose v0.5.0 from [GitHub Releases](https://github.com/H0777/feature-atlas/releases) when available. Local development archives have no GitHub attestation. Verify the **unopened archive** with a trusted [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) before extracting it or running any bundled code. Use one command for your platform.
+Choose the archive for your platform from [Feature Atlas 0.5.0](https://github.com/H0777/feature-atlas/releases/tag/v0.5.0). Local development archives have no GitHub attestation. Verify the **unopened archive** with a trusted [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) before extracting it or running any bundled code. Use one command for your platform.
 
 **macOS and Linux**
 
@@ -129,7 +129,7 @@ The original map records a source **file**. For an exact symbol, add a separate,
 
 `--test-results relative/report.json` is optional for `trace`, `impact` and `health` with an approved code scope. The report is **imported, not executed or certified**; its `scope_fingerprint` and `checkout_id` must equal the values from a fresh `index --scope ...` for that checkout. The schema is `{"version":1,"scope_fingerprint":"<64 hex>","checkout_id":"<64 hex>","runs":[{"feature":"confirm-booking","test":"test_confirmation","status":"passed","file":"src/test_booking.py"}]}`. Replace both placeholders with exact values, supply a single-link regular JSON file, and keep test names free of secrets. `passed`, `failed`, and `skipped` are reported separately, including zero results; for `impact --diff`, report counts consider all eligible changed files even when `--limit` hides some entries. **`--limit` bounds impact displays, not `test_evidence.features`: all related imported test runs (up to the report's 500-run cap) remain visible so failures are not hidden.** In exact-symbol queries, unbound file/neighbor candidates are related with their uncertainty retained, not treated as exact bindings. No status changes `acceptance_proven: false`. The test file name is a reported reference, not proof that Atlas opened or ran it.
 
-JSON is the default stdout format. Add `--format html` to `trace`, `health` or `impact` for a local, escaped, script-free HTML view on stdout; write it only to an owner-approved destination if needed. The workflow under [`ci/manual-validation.yml`](ci/manual-validation.yml) is an **inactive template**; copying it into `.github/workflows/` and enabling hosted runners requires an explicit owner decision. The matrix covers both CPU families on macOS and Linux plus the Windows client. Live WSL validation remains a separate step. It does not test private applications.
+JSON is the default stdout format. Add `--format html` to `trace`, `health` or `impact` for a local, escaped, script-free HTML view on stdout; write it only to an owner-approved destination if needed. The [validation workflow](../.github/workflows/validation.yml) uses synthetic projects on both architectures of macOS and Linux and exercises the Windows ZIP through WSL 2. See [test coverage](../docs/validation-0.5.0.md) for the harness checks.
 
 ## Use a different project
 

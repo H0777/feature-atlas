@@ -45,6 +45,7 @@ jobs:
         run: |
           python -IB scripts/test_map.py
           python -IB -m unittest discover -s feature-atlas/tests
+          python -IB -m unittest discover -s feature-atlas/windows
           feature-atlas/venv/bin/python -IB -m unittest discover -s feature-atlas/lib -v
           feature-atlas/bin/feature-atlas trace --root examples/booking --feature confirm-booking --scope src
       - name: Exercise guest installation and launch on native Linux
@@ -71,30 +72,30 @@ jobs:
         run: python -IB scripts/test_map.py
       - name: Test WSL command forwarding and Windows paths
         run: python -IB -m unittest discover -s feature-atlas/windows
-      - name: Check WSL 2 availability on this host
-        id: wsl
-        shell: pwsh
-        run: |
-          wsl.exe --version
-          Get-CimInstance Win32_Processor | Select-Object Name,VirtualizationFirmwareEnabled,VMMonitorModeExtensions
-          $feature = Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform
-          Write-Host "VirtualMachinePlatform $($feature.State)"
-          if ($feature.State -ne "Enabled") {
-            Write-Warning "Live WSL 2 test skipped. VirtualMachinePlatform is disabled on this host."
-            "WSL 2 launch unavailable. VirtualMachinePlatform is disabled." >> $env:GITHUB_STEP_SUMMARY
-            exit 0
-          }
-          "available=true" >> $env:GITHUB_OUTPUT
-      - name: Test live WSL 2 bridge on capable hosts
-        if: steps.wsl.outputs.available == 'true'
+      - name: Exercise the Windows archive and live WSL 2 bridge
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          wsl.exe --version
+          $tag = (python -IB -c "import sys; sys.path.insert(0, 'feature-atlas/lib'); import release; print('v'+release.VERSION)")
+          python -IB scripts/package_release.py $tag "$env:RUNNER_TEMP/archives"
+          $archive = Get-Item "$env:RUNNER_TEMP/archives/*-windows.zip"
+          Expand-Archive -Path $archive -DestinationPath "$env:RUNNER_TEMP/unpacked"
+          Set-Location (Get-Item "$env:RUNNER_TEMP/unpacked/feature-atlas-*").FullName
           wsl.exe --install -d Ubuntu-26.04 --no-launch --web-download
-          wsl.exe -d Ubuntu-26.04 -u root --exec useradd -m atlas
-          wsl.exe -d Ubuntu-26.04 -u root --exec apt-get update
-          wsl.exe -d Ubuntu-26.04 -u root --exec apt-get install -y python3.14-venv libseccomp2
+          wsl.exe -d Ubuntu-26.04 -u root --exec /usr/sbin/useradd -m atlas
+          wsl.exe -d Ubuntu-26.04 -u root --exec /usr/bin/apt-get -o Acquire::Retries=3 update
+          wsl.exe -d Ubuntu-26.04 -u root --exec /usr/bin/env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y python3.14-venv libseccomp2 ca-certificates
+          wsl.exe --terminate Ubuntu-26.04
           wsl.exe --manage Ubuntu-26.04 --set-default-user atlas
+          python -IB feature-atlas/run.py --distro Ubuntu-26.04 install --check
           python -IB feature-atlas/run.py --distro Ubuntu-26.04 install
           python -IB feature-atlas/run.py --distro Ubuntu-26.04 doctor
           python -IB feature-atlas/run.py --distro Ubuntu-26.04 trace --root examples/booking --feature confirm-booking --scope src
+          $impact = python -IB feature-atlas/run.py --distro Ubuntu-26.04 impact --root examples/booking --file src/notices.py --scope src --analyzer auto | ConvertFrom-Json
+          if ($impact.result.one_hop_features -notcontains 'confirm-booking') { throw "Missing booking impact" }
+          wsl.exe -d Ubuntu-26.04 --exec /bin/cp -r examples/booking /home/atlas/demo
+          python -IB feature-atlas/run.py --distro Ubuntu-26.04 design draft --root /home/atlas/demo --feature confirm-booking --input design-input.json --save draft.atlas.json
+          $packet = python -IB feature-atlas/run.py --distro Ubuntu-26.04 design review --root /home/atlas/demo --spec draft.atlas.json --role goldfish --harness generic | ConvertFrom-Json
+          $task = $packet.dispatch.prompt | ConvertFrom-Json
+          if ($task.role -ne 'goldfish' -or $task.document.background) { throw "Invalid blind review" }

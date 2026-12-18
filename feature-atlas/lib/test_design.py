@@ -192,6 +192,25 @@ class Design(unittest.TestCase):
         self.cli('status',*self.file,'--scope','src',fails=True)
         self.assertEqual(before,(self.root/'FEATURES.md').read_bytes())
 
+    def test_all_harnesses_preserve_tasks_and_reject_mismatched_replies(self):
+        doc = self.seed_doc()
+        for name in hosts.HOSTS:
+            with self.subTest(harness=name):
+                def transport(dispatch):
+                    args = dispatch.get('arguments', dispatch)
+                    task = json.loads(args.get('message') or args['prompt'])
+                    role = task['role']
+                    self.assertEqual(task, design_review.request(doc,role))
+                    self.assertEqual('private-marker' in json.dumps(task),role=='intent')
+                    answer = self.response(doc,role)
+                    if role=='intent':
+                        answer['review_id'] = 'wrong-revision'
+                    return dict(session=name+'-'+role, fresh=True, response=answer)
+                result = hosts.run_pending(doc,name,transport,roles=['goldfish','intent'])
+                self.assertEqual(result['incomplete'],['intent'])
+                self.assertEqual(result['spec']['reports']['goldfish']['harness'],name)
+                self.assertEqual(doc['reports'],{})
+
     def test_host_contract_and_extensibility(self):
         doc = self.seed_doc()
         task = design_review.request(doc,'goldfish')

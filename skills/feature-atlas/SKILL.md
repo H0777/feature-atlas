@@ -11,7 +11,7 @@ metadata:
 
 ## Before opening a project
 
-This package contains instructions only. Use the user's verified **Feature Atlas 0.5.0** launcher outside the selected project. If it is absent or unverified, stop and refer the user to the [official releases](https://github.com/H0777/feature-atlas/releases) for v0.5.0 when available. Setup is a separate user action. Never fetch or install software on the user's behalf. Never execute the project's code.
+This package contains instructions only. Use the user's verified **Feature Atlas 0.5.0** launcher outside the selected project. If it is absent or unverified, stop and refer the user to the [official v0.5.0 release](https://github.com/H0777/feature-atlas/releases/tag/v0.5.0). Setup is a separate user action. Never fetch or install software on the user's behalf. Never execute the project's code.
 
 The user verifies the archive before extraction with GitHub CLI. For macOS or Linux the check is `gh attestation verify feature-atlas-0.5.0.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.5.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml`. For Windows substitute `feature-atlas-0.5.0-windows.zip`. Stop on failure. This checks the release origin. It cannot authenticate a modified installation.
 

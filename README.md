@@ -2,7 +2,7 @@
 
 Trace a feature from a Markdown decision to the code that implements it. Start from a changed file to see which features to review and why.
 
-[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](skills/feature-atlas/SKILL.md) · [v0.4.0 preview](https://github.com/H0777/feature-atlas/releases/tag/v0.4.0)
+[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](skills/feature-atlas/SKILL.md) · [Release 0.5.0](https://github.com/H0777/feature-atlas/releases/tag/v0.5.0)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">
@@ -52,7 +52,7 @@ npx skills add H0777/feature-atlas --skill feature-atlas
 
 Try asking your agent, “If I edit `src/notices.py` in the booking example, which features should I retest? Separate direct links, calls and planned features.”
 
-**Preview status** — Tested on Apple Silicon and Linux arm64. Installation, tracing and impact checks also passed on an emulated Linux x86_64 machine. Live verification of Intel Macs and the Windows host is still pending.
+**Release 0.5.0** has been tested on macOS and Linux with ARM64 and x86_64 processors, and on Windows Server 2025 with Ubuntu under WSL 2. See [platform and agent test coverage](docs/validation-0.5.0.md).
 
 ## Trace a feature into code, or start from a file
 
@@ -104,7 +104,7 @@ Use `"$ATLAS" doctor` to check the installation. Run `"$ATLAS" health --root "$D
 - **Bring test results to a review:** `--test-results` imports a matching report. Atlas doesn't run or certify those tests, even if a row says `passed`.
 - **Explore code without a map:** `index` can index a selected scope on its own. Without `--scope`, `search` and `trace` consult only the product map.
 
-Choose only source files or directories you're authorized to inspect. A missing edge doesn't rule out impact. Atlas reuses eligible file parses after an edit, then resolves links across the selected scope. The [manual validation template](feature-atlas/ci/manual-validation.yml) covers four native builds and the Windows client. It is inactive. The [Atlas guide](feature-atlas/README.md) covers parser limits, exact-symbol lookups and Mermaid diagrams.
+Choose only source files or directories you're authorized to inspect. A missing edge doesn't rule out impact. Atlas reuses eligible file parses after an edit, then resolves links across the selected scope. The [validation workflow](.github/workflows/validation.yml) tests four native builds and the Windows client with WSL 2. The [Atlas guide](feature-atlas/README.md) covers parser limits, exact-symbol lookups and Mermaid diagrams.
 
 ## Keep a map in your project
 
