@@ -1,0 +1,24 @@
+{
+  "title": "Confirm a booking",
+  "goal": "Send the confirmation notice when a booking is confirmed.",
+  "background": "A planned reminder is a separate feature.",
+  "requirements": {"notice": "A successful confirmation must invoke notice delivery."},
+  "decisions": {
+    "reuse": {"choice": "Reuse send_notice()", "reason": "Keep delivery in the existing notices module."}
+  },
+  "plan": ["Call send_notice from confirm_booking.", "Check that the delivery function runs once."],
+  "targets": {
+    "booking": {"file": "src/booking.py", "kind": "callable", "label": "confirm_booking()", "line": 3},
+    "delivery": {"file": "src/notices.py", "kind": "callable", "label": "send_notice()", "line": 1}
+  },
+  "relations": {"notify": {"source": "booking", "relation": "calls", "target": "delivery"}},
+  "criteria": {
+    "confirmed": {
+      "expect": "Confirming one booking sends one notice.",
+      "requirements": ["notice"],
+      "targets": ["booking", "delivery"],
+      "tests": [{"file": "tests/test_booking.py", "test": "test_one_notice"}]
+    }
+  },
+  "reviewers": ["goldfish", "intent"]
+}

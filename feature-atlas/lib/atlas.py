@@ -102,13 +102,13 @@ def validate_options(a):
     line = getattr(a, 'line', None)
     tests = getattr(a, 'test_results', None)
     output_format = getattr(a, 'format', 'json')
-    for present, allowed, name in ((a.scope, ('index','impact','search','trace','sync','health','repair'), '--scope'),
-                                  (a.mermaid, ('trace','sync'), '--mermaid'), (a.feature is not None, ('trace',), '--feature'),
+    for present, allowed, name in ((a.scope, ('index','impact','search','trace','sync','health','repair','design'), '--scope'),
+                                  (a.mermaid, ('trace','sync'), '--mermaid'), (a.feature is not None, ('trace','design'), '--feature'),
                                   (a.query is not None, ('search',), '--query'), (a.file is not None, ('impact',), '--file'),
-                                  (diff is not None, ('impact',), '--diff'), (bindings is not None, ('trace','impact','health'), '--bindings'),
+                                  (diff is not None, ('impact',), '--diff'), (bindings is not None, ('trace','impact','health','design'), '--bindings'),
                                   (label is not None, ('impact',), '--symbol'), (line is not None, ('impact',), '--line'),
-                                  (tests is not None, ('trace','impact','health'), '--test-results'),
-                                  (output_format == 'html', ('trace','impact','health'), '--format html')):
+                                  (tests is not None, ('trace','impact','health','design'), '--test-results'),
+                                  (output_format == 'html', ('trace','impact','health','design'), '--format html')):
         if present and a.cmd not in allowed:
             raise ValueError(name+' does not apply to this command')
     if a.cmd == 'impact' and (a.file is None) == (diff is None):
@@ -238,6 +238,9 @@ def run(a):
                 raise ValueError('checkout changed during the request; read the project again')
             return m
 
+        if a.cmd == 'design':
+            from design_cli import Context
+            design = Context(a, root_fd, project, map_path)
         if a.cmd in ('read','check'):
             model = ledger('diagnose' if a.cmd=='read' else 'check')
             result = summary(model)
@@ -344,6 +347,9 @@ def run(a):
         elif a.cmd=='health':
             result = {}
             related = set(m['features'])
+        elif a.cmd=='design':
+            related = {design.feature}
+            result = {}
         elif a.cmd=='search':
             result = q.search(a.query,a.limit)
         else:
@@ -379,6 +385,8 @@ def run(a):
             # Check again after the query; verification cannot make an actively
             # mutating worktree atomic, but must not knowingly return stale code.
             git_changes.verify_checkout(root, change_set['head'], a.scope, backend.SUPPORTED)
+        if a.cmd=='design':
+            return design.execute(root, st, q, meta, selected, document)
         if a.cmd=='health':
             hashes = review.file_hashes(root,a.scope,meta,backend.SUPPORTED,st)
             result, states = review.health(q,hashes,a.scope,selected,invalid_bindings,a.limit,offset)
@@ -399,7 +407,7 @@ def run(a):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
-        epilog='cleanup removes orphaned parser stages from the private cache. doctor checks the installation. For a project, select --root and repeat --scope for approved sources. '
+        epilog='Use feature-atlas design --help for optional specification, review, drift and verification stages. cleanup removes orphaned parser stages from the private cache. doctor checks the installation. For a project, select --root and repeat --scope for approved sources. '
                'health diagnoses links, proposes tests and compares snapshots. '
                'repair previews a JSON mapping of missing feature IDs to replacement files on stdin. '
                'Writing requires both --writer-approved and --expect.')
@@ -421,7 +429,15 @@ def main():
     p.add_argument('--scope',action='append',default=[],help='approved source file or directory; repeatable')
     p.add_argument('--feature'); p.add_argument('--file'); p.add_argument('--diff'); p.add_argument('--bindings',help='root-level v1 or v2 symbol binding JSON file')
     p.add_argument('--symbol'); p.add_argument('--line',type=int); p.add_argument('--test-results',help='relative JSON report, imported as unverified claims'); p.add_argument('--format',choices=('json','html'),default='json')
-    p.add_argument('--query'); p.add_argument('--limit',type=int,default=12,help='1–100 displayed results, default 12. Related test runs remain visible.'); p.add_argument('--mermaid',action='store_true'); a=p.parse_args()
+    p.add_argument('--query'); p.add_argument('--limit',type=int,default=12,help='1–100 displayed results, default 12. Related test runs remain visible.'); p.add_argument('--mermaid',action='store_true')
+    if sys.argv[1:2] == ['design']:
+        import design_cli
+        a = design_cli.parse(sys.argv[2:])
+        if a.stage == 'catalog':
+            print(json.dumps(design_cli.catalog(), sort_keys=True))
+            return
+    else:
+        a=p.parse_args()
     if a.cmd == 'cleanup' and sys.argv[1:] != ['cleanup']:
         p.error('cleanup accepts no project paths or options')
     try:

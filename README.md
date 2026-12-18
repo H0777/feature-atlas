@@ -84,6 +84,10 @@ Append `> impact.html` only if you intend to create or overwrite that file. The 
 
 ![Feature Atlas trace for confirm-booking, showing src/booking.py, its link to notice-delivery and the incoming reminder-plan link](docs/report-preview.png)
 
+### Optional design reviews in 0.5.0
+
+Start with `feature-atlas design catalog`. [Try the booking walkthrough](feature-atlas/references/design.md) to draft a specification, compare an independent review with the original requirements and check expected calls against the current graph. Existing queries remain independent. Review tasks require a host with fresh sessions.
+
 ### Language plugins in Feature Atlas 0.4.0
 
 Try `"$ATLAS" trace --root "$DEMO" --scope src --feature confirm-booking --analyzer auto`. Nine language adapters share one graph. The [plugin guide](feature-atlas/references/plugins.md) lists coverage, limitations and the steps to add a language.

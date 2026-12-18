@@ -106,6 +106,10 @@ DEMO=examples/booking
 
 ![تقرير تتبّع تأكيد الحجز: الملف src/booking.py، ورابط إلى إرسال الإشعار، ورابط وارد من التذكير المخطّط له](docs/report-preview.png)
 
+### التصميم والمراجعة في Feature Atlas 0.5.0
+
+يعرض `feature-atlas design catalog` مراحل التصميم الاختيارية. يشرح [مثال الحجز](feature-atlas/references/usage-ar.md) كيف تفصل المراجعة المستقلة عن مراجعة المتطلبات الأصلية وتتحقق من العلاقات المتوقعة في الكود. تبقى الأوامر السابقة مستقلة عن هذا المسار.
+
 ### إضافات اللغات في Feature Atlas 0.4.0
 
 جرّب `"$ATLAS" trace --root "$DEMO" --scope src --feature confirm-booking --analyzer auto`. تختار الأداة المحلّل بحسب امتداد الملف، وتجمع علاقات تسع لغات في خريطة واحدة. يشرح [دليل الإضافات](feature-atlas/references/plugins.md) حدود كل لغة وخطوات إضافة لغة جديدة.

@@ -107,7 +107,7 @@ class Query:
                 targets.insert(0, primary)
             for spec in sorted(targets, key=lambda item: item['file'] != path):
                 file = spec['file']
-                diagnostic, ids = self._resolve(spec)
+                diagnostic, ids = self.resolve_target(spec)
                 self._targets[fid].append((diagnostic, ids))
                 self._files_to_features[file].add(fid)
                 if 'label' not in spec:
@@ -117,7 +117,7 @@ class Query:
                 if self.indexed and not ids:
                     self._warnings[file].append(diagnostic)
 
-    def _resolve(self, spec):
+    def resolve_target(self, spec):
         def outcome(status, ids=(), **details):
             return {**spec, 'status': status, **details}, ids
 

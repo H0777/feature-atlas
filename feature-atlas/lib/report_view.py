@@ -445,6 +445,8 @@ def render_html(document: dict) -> str:
     title = product.get('title') if isinstance(product, dict) else None
     if isinstance(result, dict) and result.get('kind')=='health':
         title = 'صحة خريطة الميزات'
+    if isinstance(result,dict) and str(result.get('kind','')).startswith('design_'):
+        title = result.get('title') or result.get('feature')
     style_hash = base64.b64encode(hashlib.sha256(_CSS.encode('utf-8')).digest()).decode('ascii')
     policy = ("default-src 'none'; script-src 'none'; object-src 'none'; "
               "img-src 'none'; font-src 'none'; connect-src 'none'; "

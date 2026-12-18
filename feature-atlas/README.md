@@ -6,22 +6,22 @@
 
 ## Verify the release
 
-For a published build, choose v0.4.0 from [GitHub Releases](https://github.com/H0777/feature-atlas/releases) when available. Local development archives have no GitHub attestation. Verify the **unopened archive** with a trusted [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) before extracting it or running any bundled code. Use one command for your platform.
+For a published build, choose v0.5.0 from [GitHub Releases](https://github.com/H0777/feature-atlas/releases) when available. Local development archives have no GitHub attestation. Verify the **unopened archive** with a trusted [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) before extracting it or running any bundled code. Use one command for your platform.
 
 **macOS and Linux**
 
 ```sh
-gh attestation verify feature-atlas-0.4.0.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.4.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.5.0.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.5.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 ```
 
 **Windows PowerShell**
 
 ```powershell
-gh attestation verify feature-atlas-0.4.0-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.4.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.5.0-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.5.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 if ($LASTEXITCODE -ne 0) { throw 'Release verification failed' }
 ```
 
-Stop on any error. The attestation binds the archive digest to this repository, tag and build workflow. For a particular trusted commit, also pass `--source-digest` with its full Git SHA. To check the standalone instructions or checksum manifest, substitute `feature-atlas-skill-0.4.0.zip` or `SHA256SUMS` for the archive name. A checksum from the same unverified source alone cannot establish origin.
+Stop on any error. The attestation binds the archive digest to this repository, tag and build workflow. For a particular trusted commit, also pass `--source-digest` with its full Git SHA. To check the standalone instructions or checksum manifest, substitute `feature-atlas-skill-0.5.0.zip` or `SHA256SUMS` for the archive name. A checksum from the same unverified source alone cannot establish origin.
 
 Extract into a new user-owned directory. Keep the launcher outside the inspected project. The `doctor` command checks the runtime after setup. It cannot detect every change to an installed copy. If in doubt, start from a freshly verified archive. For offline transfer, verify on a connected trusted machine and compare SHA-256 hashes after copying.
 
@@ -92,7 +92,7 @@ These commands do not change the example. `reminder-plan` stays `planned`; `acce
 
 ## Review and recovery
 
-Feature Atlas 0.4.0 includes a [discoverable skill](../skills/feature-atlas/SKILL.md). Install its `SKILL.md`, `LICENSE` and `references/usage-ar.md` together, and point the trusted user-local launcher at a separate tool checkout with its own virtual environment. Run `"$ATLAS" --version` and `"$ATLAS" doctor`. Doctor checks the host, worker confinement in a child process, pins, local skill version and optional Dart availability. It exits nonzero for a failed core check. It never inspects the target project.
+Feature Atlas 0.5.0 includes a [discoverable skill](../skills/feature-atlas/SKILL.md). Install its `SKILL.md`, `LICENSE` and `references/usage-ar.md` together, and point the trusted user-local launcher at a separate tool checkout with its own virtual environment. Run `"$ATLAS" --version` and `"$ATLAS" doctor`. Doctor checks the host, worker confinement in a child process, pins, local skill version and optional Dart availability. It exits nonzero for a failed core check. It never inspects the target project.
 
 ```sh
 "$ATLAS" health --root "$DEMO" --scope src --bindings feature-atlas-targets.json
@@ -149,6 +149,10 @@ Choose an existing map explicitly with `--project ID --map relative/file.md`, or
 | `init`, `apply`, `sync` | Designated writer only. Supply `--writer-approved --expect TOKEN` from a fresh Atlas `read`. `apply` and `sync` take one full product record on stdin. `sync` for a `source` record needs a scope containing the evidence file. |
 
 The original map CLI and Atlas share the Markdown format, **not write tokens**. An Atlas token is bound to the project, checkout, path and current file contents; neither the native digest nor the literal `missing` is an Atlas write token. Do not retry writes blindly. If Atlas reports `scope_changed_after_write`, the map was saved and verified; recheck the checkout and run `trace`, not `sync`. Never remove a foreign writer lock.
+
+## Optional design workflow
+
+Use `feature-atlas design catalog` to list roles, host adapters, stages and drift checks. The [design guide](references/design.md) walks through the booking fixture, session isolation, human decisions, snapshots, imported test evidence and the host API. Ordinary trace and impact commands do not require design documents.
 
 ## Language plugins
 
