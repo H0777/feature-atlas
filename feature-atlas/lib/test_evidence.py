@@ -108,7 +108,14 @@ def load(root_fd, name, *, fingerprint, checkout_id):
 
 def read_sidecar(root_fd, name, max_bytes):
     """Load bounded, project-local JSON without following links or accepting duplicate keys."""
-    parts = _sidecar_parts(name)
+    _sidecar_parts(name)
+    return json_data(read_bytes(root_fd, name, max_bytes, ('.json',)))
+
+
+def read_bytes(root_fd,name,max_bytes,suffixes):
+    if _source_key(name)!=name or not name.lower().endswith(suffixes):
+        raise ValueError('invalid sidecar path or extension')
+    parts = name.split('/')
     with ExitStack() as stack:
         parent = os.dup(root_fd)
         stack.callback(os.close, parent)
@@ -139,6 +146,10 @@ def read_sidecar(root_fd, name, max_bytes):
                 raise ValueError('report directory changed during reading') from exc
             if not stat.S_ISDIR(current.st_mode) or not os.path.samestat(current, os.fstat(pinned)):
                 raise ValueError('report directory changed during reading')
+    return data
+
+
+def json_data(data):
     try:
         return json.loads(data.decode('utf-8'), object_pairs_hook=_unique_object,
                             parse_constant=_reject_constant)

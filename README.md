@@ -2,7 +2,7 @@
 
 Trace a feature from a Markdown decision to the code that implements it. Start from a changed file to see which features to review and why.
 
-[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](skills/feature-atlas/SKILL.md) · [0.5.1 changes](docs/validation-0.5.1.md) · [Releases](https://github.com/H0777/feature-atlas/releases)
+[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](skills/feature-atlas/SKILL.md) · [0.6.0 changes](docs/validation-0.6.0.md) · [Releases](https://github.com/H0777/feature-atlas/releases)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">
@@ -52,7 +52,7 @@ npx skills add H0777/feature-atlas --skill feature-atlas
 
 Try asking your agent, “If I edit `src/notices.py` in the booking example, which features should I retest? Separate direct links, calls and planned features.”
 
-**[0.5.1](docs/validation-0.5.1.md)** improves call resolution, checks Git inputs for changes during analysis and preserves test results with the same name in different files.
+**[0.6.0](docs/validation-0.6.0.md)** explains call paths, compares revisions and connects test evidence to design reviews. Try `feature-atlas benchmark` or generate an offline map with `--format interactive`.
 
 The previous **0.5.0** release was tested on macOS and Linux with ARM64 and x86_64 processors, and on Windows Server 2025 with Ubuntu under WSL 2. See [platform and agent test coverage](docs/validation-0.5.0.md).
 

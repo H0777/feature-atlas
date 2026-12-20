@@ -13,6 +13,7 @@ import design_checks as checks
 import design_hosts as hosts
 import design_review as reviews
 import design_spec as spec
+import review_plan
 import graph_backend
 import review
 from test_evidence import read_sidecar, _unique_object, _reject_constant
@@ -82,6 +83,7 @@ def decision(ctx):
 
 
 STAGES = {
+    'plan': Stage(review_plan.plan, ('spec','host'), 'Reconcile review findings and prepare a bounded queue'),
     'context': Stage(author, ('context','memory','scope'), 'Assemble author context and explicit decision memory'),
     'draft': Stage(draft, ('feature','seed','scope','new'), 'Start a feature specification'),
     'revise': Stage(draft, ('spec','input','new'), 'Replace supplied sections and invalidate earlier reviews'),
@@ -128,6 +130,11 @@ def parse(argv):
             p.add_argument('--input',required='input' in op,help='Relative JSON file or - for stdin')
         if 'new' in op or 'save' in op:
             p.add_argument('--save',help='Create a fresh NAME.atlas.json in the checkout root')
+        if key=='plan':
+            p.add_argument('--previous')
+            p.add_argument('--changed-only',action='store_true')
+            p.add_argument('--max-sessions',type=int,default=8)
+            p.add_argument('--max-bytes',type=int,default=1048576)
         if 'role' in op:
             p.add_argument('--role',required=True,choices=hosts.ROLES)
         if 'host' in op:
@@ -142,6 +149,8 @@ def parse(argv):
         if 'code' in op or 'scope' in op:
             p.add_argument('--scope',action='append',required='code' in op)
             p.add_argument('--analyzer',action='append',choices=['auto',*analyzers.PLUGINS])
+            p.add_argument('--analysis',choices=('structural','auto','semantic'))
+            p.add_argument('--semantic-image')
             p.add_argument('--dart-package')
             p.add_argument('--bindings')
             p.add_argument('--limit',type=int,default=12)
@@ -149,9 +158,12 @@ def parse(argv):
             p.add_argument('--baseline',dest='comparison',help='Saved design snapshot')
             p.add_argument('--check',choices=checks.CHECKS,action='append')
         if 'compare' in op or key in ('status','context'):
-            p.add_argument('--format',choices=('json','html'),default='json')
+            p.add_argument('--format',choices=('json','html','interactive') if 'compare' in op else ('json','html'),default='json')
+            if 'compare' in op:
+                p.add_argument('--ui-language',choices=('ar','en'),default='en')
         if 'tests' in op:
             p.add_argument('--test-results')
+            p.add_argument('--coverage')
     a = parser.parse_args(argv)
     # The shared checkout, indexing and evidence path requires the same defaults as the legacy CLI.
     for name in ('scope','feature','file','query','mermaid','writer_approved','expect','spec','input',

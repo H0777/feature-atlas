@@ -3,7 +3,7 @@ name: feature-atlas
 description: Trace feature implementation, inspect change impact, review feature specifications with isolated and contextual reviewers, detect design drift, or map acceptance criteria to imported test evidence.
 license: MIT
 metadata:
-  version: "0.5.1"
+  version: "0.6.0"
   author: "H0777 and Hermes Agent"
 ---
 
@@ -11,9 +11,9 @@ metadata:
 
 ## Before opening a project
 
-This package contains instructions only. Use the user's verified **Feature Atlas 0.5.1** launcher outside the selected project. If it is absent or unverified, stop and refer the user to version 0.5.1 on [GitHub Releases](https://github.com/H0777/feature-atlas/releases). Setup is a separate user action. Never fetch or install software on the user's behalf. Never execute the project's code.
+This package contains instructions only. Use the user's verified **Feature Atlas 0.6.0** launcher outside the selected project. If it is absent or unverified, stop and refer the user to version 0.6.0 on [GitHub Releases](https://github.com/H0777/feature-atlas/releases). Setup is a separate user action. Never fetch or install software on the user's behalf. Never execute the project's code.
 
-The user verifies the archive before extraction with GitHub CLI. For macOS or Linux the check is `gh attestation verify feature-atlas-0.5.1.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.5.1 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml`. For Windows substitute `feature-atlas-0.5.1-windows.zip`. Stop on failure. This checks the release origin. It cannot authenticate a modified installation.
+The user verifies the archive before extraction with GitHub CLI. For macOS or Linux the check is `gh attestation verify feature-atlas-0.6.0.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.6.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml`. For Windows substitute `feature-atlas-0.6.0-windows.zip`. Stop on failure. This checks the release origin. It cannot authenticate a modified installation.
 
 In the examples, replace `feature-atlas` with the verified absolute launcher path. Avoid shell aliases and project-local executables. For Windows use the trusted PowerShell bridge with WSL 2 and `$PWD.Path` for the checkout. Check `--version` and `doctor` before the first query. Require matching skill and engine versions, `ok: true`, and working isolation. Report failures and stop. Never bypass the sandbox. See `target`, `sandbox_detail` and `failed` for diagnostics.
 
@@ -41,7 +41,18 @@ feature-atlas health --root "$PWD" --project demo --map FEATURES.md --scope src 
 - `health` checks the map, selected targets and optional imported runs. `health --snapshot` emits comparison data on stdout. Only save to an approved fresh file. `health --baseline before.json` reads a relative snapshot from the same checkout, map, engine, binding selection and scopes. Treat the baseline as user-supplied data.
 - `--test-results report.json` requires a matching current checkout and scope fingerprint. `test_plan` recommends follow-up tests without running them. Distinguish absent evidence from a missing test. `--limit` bounds displayed candidates, not related imported runs. Up to 500 runs can be shown across all pages, including failures on uncertain targets. Never claim acceptance from the report. `--format html` emits an offline report on stdout.
 
+## Optional evidence in 0.6.0
+
+- Use `impact --direction callers --explain` for inbound calls. Switch to `dependencies` for outgoing links. Report the path, weakest evidence and uncertainty. Use `unresolved` and `suggest-bindings` to investigate gaps. Preview suggestions only.
+- Compare committed snapshots with `impact --diff BASE..HEAD --semantic`, the index with `--staged`, or selected live files with `--working-tree`. State which view you used. Both sides use the current product map.
+- Keep the usual local analysis unless explicitly selecting `--analysis structural|auto|semantic`. Only use an operator-trusted offline provider image selected by immutable ID. Do not pull, build or start project-provided tooling. Check provider warnings and actual resolved sites.
+- Accept `--coverage reports.json` only for explicitly selected current reports. Distinguish unknown coverage, file hits and test results. Keep reports local. Use `--format interactive --ui-language ar` or `en` for a requested offline explorer. It contains inline JavaScript and project metadata.
+- `benchmark` measures a small built-in corpus. Use `--root ROOT --scope src --truth cases.json` for a project's reviewed expectations. State the denominator and skipped languages.
+
 ## Optional design workflow
+
+Use `design plan --spec FILE --root ROOT --max-sessions 2` to inspect the review queue, duplicate findings and disagreement. Optional reviewers include `regression`, `test-coverage` and `consistency`. Focused reviews with `--previous PRIOR --changed-only` are advisory. Full reviews and human decisions remain separate.
+
 
 Use these stages only for an explicit design, review, drift or criterion verification task. Ordinary Atlas commands never start reviewers. Use `feature-atlas design catalog` to see available stages, roles, handoffs and checks. Run a stage as `feature-atlas design STAGE --root "$PWD"` with the options below. Use the same project and map selection as other commands. Every stage returns JSON on stdout by default. Only `--save NAME.atlas.json` creates a new private file in the checkout root. Get authorization for saving and keep each revision. Never redirect output over an input file. The memory and contextual review may contain private project decisions.
 

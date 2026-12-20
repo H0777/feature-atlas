@@ -8,7 +8,7 @@ from pathlib import Path
 import posixpath
 
 from analyzers import BY_SUFFIX, PLUGINS
-from plugin_api import field, ident
+from plugin_api import field, ident, typename
 
 SCOPE = 'Language plugins infer links within selected sources. Dynamic calls and external symbols may be missing.'
 PARTIAL = 'Language plugins reported syntax errors. The graph is partial.'
@@ -27,6 +27,38 @@ class Graph:
         self.imports, self.bases, self.calls, self.pending = [], [], [], []
         self.interfaces = set()
         self.arities = {}
+        self.returns = {}
+        self.site_count = 0
+
+    def declaration(self, uid, node, owner):
+        info = self.nodes[uid]
+        body = field(node, 'body')
+        name = field(node, 'name')
+        info['owner'] = owner[:self.max_label]
+        info['end_line'] = node.end_point.row + 1
+        if name:
+            info['name_line'] = name.start_point.row + 1
+            info['column'] = name.start_point.column
+        if body and node.end_byte - node.start_byte <= 65536:
+            raw = node.text
+            offset = body.start_byte - node.start_byte
+            info['signature_hash'] = hashlib.sha256(raw[:offset].strip()).hexdigest()
+            info['body_hash'] = hashlib.sha256(raw[offset:]).hexdigest()
+
+    def site(self, src, node, name):
+        if self.site_count >= 12000:
+            self.warnings.add('Call-site detail limited to 12000 sites. Narrow the scope for complete locations.')
+            return {}
+        self.site_count += 1
+        fn = field(node, 'function') or field(node,'name') or field(node,'constructor')
+        if not fn and node.named_child_count:
+            fn = node.named_child(0)
+        if fn:
+            fn = field(fn,'property') or field(fn,'attribute') or field(fn,'field') or fn
+        point = fn.start_point if fn else node.start_point
+        site = dict(name=name[:self.max_label], line=point.row+1, column=point.column)
+        self.nodes[src].setdefault('sites',[]).append(site)
+        return site
 
     def add(self, path, kind, name, line, owner=''):
         if len(self.nodes) >= self.max_nodes:
@@ -83,6 +115,7 @@ class Graph:
                 if name:
                     owner = name
                     obj = self.add(path, 'type', name, node.start_point.row + 1)
+                    self.declaration(obj, node, '')
                     self.edge(src, obj, 'contains', 'EXTRACTED')
                     self.symbols[scope, name].add(obj)
                     if node.type in ('protocol_declaration', 'interface_declaration', 'trait_item'):
@@ -96,6 +129,10 @@ class Graph:
                 kind = 'method' if owner and self.nodes[src]['kind'] in ('type', 'file') else 'callable'
                 fn = self.add(path, kind, name, node.start_point.row + 1, owner)
                 self.arities[fn] = adapter.arity(node)
+                self.declaration(fn, node, owner)
+                annotation = field(node, 'return_type')
+                if annotation and (returned := typename(annotation)):
+                    self.returns[fn] = path, scope, returned
                 if kind == 'method':
                     self.pending.append((path, scope, owner, name, fn))
                 else:
@@ -118,7 +155,7 @@ class Graph:
             if call := adapter.call(node):
                 obj, name, new = call
                 if name:
-                    self.calls.append((path, scope, src, owner, obj, name, new, adapter.arity(node)))
+                    self.calls.append((path, scope, src, owner, obj, name, new, adapter.arity(node), self.site(src,node,name)))
             if len(self.calls) + len(self.imports) + len(self.bindings) + len(self.bases) > self.max_edges * 2:
                 raise self.limit()
             stack.extend((c, owner, src, scope) for c in reversed(node.named_children))
@@ -224,7 +261,10 @@ class Graph:
                     relation = 'implements'
                 self.edge(cls, parent, relation)
         method = lru_cache(maxsize=32768)(self.method)
-        for path, scope, src, owner, obj, name, new, arity in self.calls:
+        for path, scope, src, owner, obj, name, new, arity, site in self.calls:
+            initial = obj
+            reason = 'lexical_lookup'
+            vals = None
             cls = lookup(path, scope, owner)
             dst = None
             if obj:
@@ -241,8 +281,15 @@ class Graph:
                     if vals:
                         obj = self.unique(vals) or '?'
                     if obj and obj != '?':
-                        dst = method(lookup(path, scope, obj), name, arity)
-                        if not vals:
+                        if obj.startswith('@return:'):
+                            factory = lookup(path,scope,obj[8:])
+                            if factory in self.returns:
+                                dst = method(lookup(*self.returns[factory]),name,arity)
+                                reason = 'declared_return_type'
+                        else:
+                            dst = method(lookup(path, scope, obj), name, arity)
+                            reason = 'bound_receiver' if vals else 'qualified_receiver'
+                        if not vals and not obj.startswith('@return:'):
                             dst = dst or lookup(path, scope, obj + '.' + name)
             else:
                 if (cls and self.syntax[path].implicit_self and not new
@@ -252,7 +299,13 @@ class Graph:
             if dst:
                 is_type = self.nodes[dst]['kind'] == 'type'
                 if is_type or not new:
-                    self.edge(src, dst, 'instantiates' if is_type else 'calls')
+                    relation = 'instantiates' if is_type else 'calls'
+                    if not initial and (self.frame(scope,name),name) in self.aliases:
+                        reason = 'explicit_import'
+                    if initial in ('self','this','super','cls','Self'):
+                        reason = 'class_receiver'
+                    site.update(target=dst, reason=reason, relation=relation)
+                    self.edge(src, dst, relation)
         return dict(nodes=list(self.nodes.values()), warnings=sorted(self.warnings),
                     edges=[dict(source=s, target=t, relation=r, confidence=c) for s,t,r,c in sorted(self.edges)])
 

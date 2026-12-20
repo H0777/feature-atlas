@@ -2,7 +2,7 @@ name: Feature Atlas manual validation
 on:
   workflow_dispatch:
   push:
-    branches: ['validation/0.5.1']
+    branches: ['validation/0.6.0']
 permissions:
   contents: read
 jobs:
@@ -47,6 +47,8 @@ jobs:
           python -IB -m unittest discover -s feature-atlas/tests
           python -IB -m unittest discover -s feature-atlas/windows
           feature-atlas/venv/bin/python -IB -m unittest discover -s feature-atlas/lib -v
+          feature-atlas/bin/feature-atlas benchmark > "$RUNNER_TEMP/atlas-benchmark.json"
+          python -IB -c 'import sys,json; b=json.load(open(sys.argv[1])); assert all(b["checks"].values()) and b["repeat_equal"] and b["edit_detected"] and b["edited_equals_clean"]' "$RUNNER_TEMP/atlas-benchmark.json"
           feature-atlas/bin/feature-atlas trace --root examples/booking --feature confirm-booking --scope src
       - name: Exercise guest installation and launch on native Linux
         if: runner.os == 'Linux'
@@ -92,7 +94,7 @@ jobs:
           python -IB feature-atlas/run.py --distro Ubuntu-26.04 install
           python -IB feature-atlas/run.py --distro Ubuntu-26.04 doctor
           python -IB feature-atlas/run.py --distro Ubuntu-26.04 trace --root examples/booking --feature confirm-booking --scope src
-          $impact = python -IB feature-atlas/run.py --distro Ubuntu-26.04 impact --root examples/booking --file src/notices.py --scope src --analyzer auto | ConvertFrom-Json
+          $impact = python -IB feature-atlas/run.py --distro Ubuntu-26.04 impact --root examples/booking --file src/notices.py --scope src --analyzer auto --direction callers --explain | ConvertFrom-Json
           if ($impact.result.one_hop_features -notcontains 'confirm-booking') { throw "Missing booking impact" }
           wsl.exe -d Ubuntu-26.04 --exec /bin/cp -r examples/booking /home/atlas/demo
           python -IB feature-atlas/run.py --distro Ubuntu-26.04 design draft --root /home/atlas/demo --feature confirm-booking --input design-input.json --save draft.atlas.json

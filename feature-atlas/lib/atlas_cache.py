@@ -32,8 +32,10 @@ MAX_CACHE_BYTES = 32 << 20
 LOCK_TIMEOUT_SECONDS = 30.0
 _NAMESPACE = 'feature-atlas-v2'
 # Never persist raw parser diagnostics: upstream notices can contain arbitrary source text.
-_PUBLIC_NOTICES = frozenset(("Edges with ambiguous upstream identifiers were omitted.",
+_PUBLIC_NOTICES = frozenset(('Semantic provider unavailable for part of the selected scope. Structural evidence retained.',
+    "Edges with ambiguous upstream identifiers were omitted.",
     'Language plugins infer links within selected sources. Dynamic calls and external symbols may be missing.',
+    'Call-site detail limited to 12000 sites. Narrow the scope for complete locations.',
     'Language plugins reported syntax errors. The graph is partial.',
     'Language plugins omitted ambiguous links.',
     "Dart analyzer resolved only selected sources and SDK libraries; external packages and dynamic calls may be missing.",
@@ -356,6 +358,8 @@ def _graph(value, snapshot=None):
 
     try:
         graph = {field: clean(value[field]) for field in ('nodes', 'edges')}
+        if 'semantic' in value:
+            graph['semantic']=clean(value['semantic'])
         if value.get('warnings'):
             warnings=value['warnings']
             if not isinstance(warnings,list) or len(warnings)>32 or any(not isinstance(w,str) for w in warnings):
@@ -410,7 +414,7 @@ def _cached(data, key, fingerprint, engine_id, inputs):
         return None, {}
 
 
-def _collect(root_fd, scopes, supported):
+def _collect(root_fd, scopes, supported, *, allow_empty=False):
     inputs = {}
     visited, candidates = set(), set()
     entries = total_bytes = 0
@@ -432,7 +436,12 @@ def _collect(root_fd, scopes, supported):
         rel = prefix + '/' + name if prefix else name
         if _safe_name(name):
             _limit('source depth', rel.count('/') + 1, MAX_DEPTH)
-            st = os.stat(name, dir_fd=parent, follow_symlinks=False)
+            try:
+                st = os.stat(name, dir_fd=parent, follow_symlinks=False)
+            except FileNotFoundError:
+                if explicit and allow_empty:
+                    return
+                raise
             if stat.S_ISDIR(st.st_mode):
                 with _opened(name, _DIR, parent) as child:
                     if not os.path.samestat(st, os.fstat(child)):
@@ -477,13 +486,19 @@ def _collect(root_fd, scopes, supported):
                     role=_app_source_slot(parts,i)
                     if not _safe_name(part) and not role:
                         raise ValueError('unsafe scope component')
-                    parent = stack.enter_context(_opened(part, _DIR, parent))
+                    try:
+                        parent = stack.enter_context(_opened(part, _DIR, parent))
+                    except FileNotFoundError:
+                        if allow_empty:
+                            break
+                        raise
                     if role and not (_is_project(root_fd) and _is_project(parent)):
                         raise ValueError('role-named source scope requires root and package project markers')
-                visit(parent, parts[-1], '/'.join(parts[:-1]), True)
+                else:
+                    visit(parent, parts[-1], '/'.join(parts[:-1]), True)
     except OSError as exc:
         raise ValueError('source scope is missing, unsafe, unreadable, or changed during selection') from exc
-    if not inputs:
+    if not inputs and not allow_empty:
         raise ValueError('no eligible source files in the requested scope')
     return inputs
 
@@ -778,7 +793,8 @@ def _index(root, root_fd, scopes, directory, cache_fd, key, engine_id, supported
             graph = _graph(raw, tmp)
         if reused:
             meta['rebuild_strategy'] = 'incremental'
-        data = _envelope(key, fingerprint, graph, incremental)
+        if not graph.get('semantic',{}).get('unavailable'):
+            data = _envelope(key, fingerprint, graph, incremental)
     else:
         reused = len(inputs)
         meta['cache'] = 'hit'

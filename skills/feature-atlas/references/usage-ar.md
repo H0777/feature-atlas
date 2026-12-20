@@ -1,4 +1,4 @@
-# دليل Feature Atlas 0.5.1
+# دليل Feature Atlas 0.6.0
 
 ابدأ من مجلد المشروع المصرّح لك بفحصه. خريطة Markdown تسجل قرارات المنتج، والفهرس يصف علاقات الكود داخل النطاق المحدد. تبقى نتائج الاختبار المستوردة منفصلة عن الاثنين. وجود علاقة بين دالتين لا يثبت أن التطبيق يعمل.
 
@@ -6,18 +6,18 @@
 
 حزمة المهارة من دليل المهارات تتضمن التعليمات والدليل والترخيص فقط. يحتاج التحليل إلى محرّك منفصل. إذا كنت تملك نسخة موثوقة سبق التحقق منها، استخدم المسار المطلق لمشغّلها خارج المشروع. يُقصد بالأمر `feature-atlas` في الأمثلة هذا المشغّل. تجنّب تشغيل أي نسخة من داخل المشروع الذي تفحصه.
 
-للتثبيت من إصدار عام، اختر حزمة نظامك للنسخة 0.5.1 من [صفحة الإصدارات](https://github.com/H0777/feature-atlas/releases). لا تحمل حزم التطوير المحلية شهادة بناء من GitHub. قبل فكّها أو تشغيل أي ملف منها، نفّذ أمر نظامك في مجلد الحزمة باستخدام أداة GitHub CLI الموثوقة.
+للتثبيت من إصدار عام، اختر حزمة نظامك للنسخة 0.6.0 من [صفحة الإصدارات](https://github.com/H0777/feature-atlas/releases). لا تحمل حزم التطوير المحلية شهادة بناء من GitHub. قبل فكّها أو تشغيل أي ملف منها، نفّذ أمر نظامك في مجلد الحزمة باستخدام أداة GitHub CLI الموثوقة.
 
 على macOS وLinux
 
 ```sh
-gh attestation verify feature-atlas-0.5.1.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.5.1 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.6.0.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.6.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 ```
 
 على Windows
 
 ```powershell
-gh attestation verify feature-atlas-0.5.1-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.5.1 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.6.0-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.6.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 if ($LASTEXITCODE -ne 0) { throw 'Release verification failed' }
 ```
 
@@ -62,7 +62,7 @@ py -3 -IB .\feature-atlas\run.py --distro Ubuntu trace --root '.\examples\bookin
 
 يختار المثبّت ملف الاعتماد وفق النظام والمعالج ويتحقق من بصمات الحزم ويجرّب تتبّع الحجز. يحتاج التثبيت الأول إلى PyPI، أو مرّر `--wheelhouse DIR` بعد `install` إذا كانت لديك الحزم الموافقة لملف القفل. يحتاج Windows حزم Linux الخاصة بمعمارية التوزيعة. لا يتطلب التحليل اتصالاً بالشبكة. تحتاج مقارنة التغييرات إلى Git، ويُبنى محلّل Dart الدلالي الاختياري على نظام تشغيل المحرّك نفسه.
 
-بعد التثبيت تأكد من تطابق إصدار المهارة والمحرك مع `0.5.1` ومن أن `ok` تساوي `true`. يفحص `doctor` بيئة التشغيل دون فحص المشروع ولا يثبت أصالة الحزمة. يعرض في `target` النظام والمعالج، وفي `sandbox_detail` نتيجة اختبار العزل داخل عملية مؤقتة. إذا فشل الاختبار، استخدم نظاماً يوفّر العزل المطلوب. تعمل أداة Markdown المستقلة `scripts/map.py` مع Python 3.9 أو أحدث دون محرّك التحليل.
+بعد التثبيت تأكد من تطابق إصدار المهارة والمحرك مع `0.6.0` ومن أن `ok` تساوي `true`. يفحص `doctor` بيئة التشغيل دون فحص المشروع ولا يثبت أصالة الحزمة. يعرض في `target` النظام والمعالج، وفي `sandbox_detail` نتيجة اختبار العزل داخل عملية مؤقتة. إذا فشل الاختبار، استخدم نظاماً يوفّر العزل المطلوب. تعمل أداة Markdown المستقلة `scripts/map.py` مع Python 3.9 أو أحدث دون محرّك التحليل.
 
 ## مثال الحجز على جهاز التثبيت
 
@@ -80,7 +80,7 @@ feature-atlas health --root "$DEMO" --scope src --analyzer auto --bindings featu
 
 عند اختيار `--analyzer auto` يستنتج محلّل Python الاستدعاء من الشيفرة ويضع له `INFERRED`. قد يضع Graphify علامة `EXTRACTED` عند حذف الخيار. تعرض `graph.call_confidence` توزيع الاستدعاءات في النطاق كله. لا تثبت أي من العلامتين حدوث الاستدعاء وقت التشغيل. إذا استخدمت `--bindings feature-atlas-targets.json` مع `impact` فستظهر الميزتان مباشرتين لأن ملف الربط يربطهما صراحةً بدالة الإرسال.
 
-## التصميم والمراجعة في 0.5.1
+## التصميم والمراجعة في 0.6.0
 
 هذا المسار اختياري. تبقى أوامر الفهرسة والتتبع المعتادة مستقلة عنه. يعرض `feature-atlas design catalog` المراحل والمراجعين المتاحين. لا يتصل المحرّك بخدمة ذكاء اصطناعي ولا يشغّل أوامر من المشروع. يعمل الوكيل المضيف على صياغة المواصفة وإرسال مهام المراجعة حين يُؤذن له بذلك.
 
@@ -260,3 +260,25 @@ printf '%s\n' '{"notice-delivery":"src/dispatch.py"}' | feature-atlas repair --r
 اقرأ تعليمات الكاتب والخريطة الفعلية قبل `init` أو `apply` أو `sync`. كل كتابة تحتاج تفويضاً مسبقاً و`--writer-approved --expect TOKEN` من نفس أمر `read` ونفس المسار حتى عند غياب الملف. لا تستخدم `missing` أو `map_digest` أو رمز أداة الخارطة الأصلية.
 
 مرّر السجل الكامل مع الروابط المحتفظ بها على stdin. يستعمل الكاتب `sync` مع نطاق يضم ملف الدليل لحالة `source`. استعمل `apply` لسجل المنتج فقط. لا تتجاوز فشل الفهرسة. عند `scope_changed_after_write` تم حفظ الخريطة وتعذّر تأكيد الكود بعدها. افحص المسار وشغّل `trace` مجدداً دون تكرار الحفظ. راجع أي تعارض ولا تمسح قفل كاتب آخر.
+
+## الخيارات الجديدة
+
+كل مسار في الأمثلة نسبي إلى جذر المشروع. جرّب الأوامر من مجلد المثال `examples/booking` بمشغّل موثوق. الأوامر التالية تعرض النتائج على المخرج القياسي ولا تعدّل خريطة المنتج.
+
+```sh
+feature-atlas benchmark
+feature-atlas explain --root . --scope src --feature confirm-booking
+feature-atlas impact --root . --scope src --file src/notices.py --direction callers --depth 3 --explain
+feature-atlas unresolved --root . --scope src
+feature-atlas suggest-bindings --root . --scope src --bindings feature-atlas-symbols.json
+feature-atlas impact --root . --scope src --file src/notices.py --format interactive --ui-language ar
+```
+
+- يعرض `callers` المستدعين، و`dependencies` العلاقات الصادرة، و`both` الاتجاهين. افحص السطر وسبب الترجيح وأضعف خطوة في المسار. عدد المسارات المستقلة حد أدنى، والثقة تقدير نوعي. لا تُطبّق اقتراحات الربط تلقائيًا.
+- من جذر مستودع Git استخدم `impact --root . --scope src --diff main..HEAD --semantic` للمقارنة بين تثبيتين، أو استبدل آخر خيارين بـ`--staged` لمقارنة الفهرس مع HEAD أو `--working-tree` للملفات المحلية بما فيها الملفات الجديدة المؤهلة. يستخدم الطرفان خريطة المنتج الحالية. نقل الدالة أو تغيير اسمها استنتاج يحتاج إلى مراجعة.
+- يفعّل `--analysis structural` المحللات المحلية. يدعم `--analysis auto` الرجوع إلى التحليل البنيوي مع تحذير. يحتاج `--analysis semantic` إلى مزوّد محلي لكل لغة، ويمكن تحديد صورة موثوقة بمعرّف كامل عبر `--semantic-image`. يظل حل الاستدعاءات الديناميكية محدودًا. لا تُشغّل صورة يختارها المشروع. خيار Git المسمى `--semantic` مستقل عن تشغيل خوادم اللغات.
+- استخدم `index` بالنطاق والمحلّل نفسيهما للحصول على بصمة الملفات ومعرّف النسخة. أضف `--coverage reports.json` إلى `health` أو `trace` أو `impact` للملف الحالي أو `design verify`. يتضمن ملف الربط رقم التنسيق 1 ومعرّف النسخة وبصمة النطاق وقائمة تقارير مع بصمة SHA-256 لكل تقرير. نسبة التغطية تخص الأسطر المقاسة في ملفات الميزة. غياب القياس يبقى مجهولًا. لا تشغّل الأداة الاختبارات عند الاستيراد.
+- يجمع `design plan --root . --spec current.json --max-sessions 2 --max-bytes 64000` الملاحظات المتكررة ويعرض التعارضات. أضف `--previous prior.json --changed-only` لتحديد ما تغيّر منذ المسودة السابقة مباشرةً. المراجعة المركزة استشارية. الأدوار الإضافية اختيارية وتشمل التراجع الوظيفي وتغطية الاختبارات والاتساق. لا يرسل التخطيط أي رسائل.
+- التقرير التفاعلي ملف HTML يحتوي على JavaScript محلي وأسماء من المشروع. احتفظ به في موقع خاص تختاره. يظل `--format html` تقريرًا ساكنًا. يقيس `benchmark` عيّنة محدودة. يمكن فحص مشروع آخر عبر `benchmark --root . --scope src --truth cases.json` مع قائمة مراجَعة مثل `[{"from":"src/booking.py#confirm_booking","relation":"calls","to":["src/notices.py#send_notice"]}]`. أضف `expected_line` لقياس سطر تعريف المستدعي.
+
+راجع ملف `docs/validation-0.6.0.md` في حزمة المحرّك لأمثلة التقارير وإعداد المزوّدات وحدود القياس.

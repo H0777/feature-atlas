@@ -96,6 +96,49 @@ def read_record():
     return row
 
 
+def options(a):
+    for key,value in dict(format='json',analyzer=None,test_results=None,direction='both',analysis=None,semantic_image=None,semantic=False,explain=False,
+                          staged=False,working_tree=False,coverage=None,truth=None,ui_language='en').items():
+        if not hasattr(a,key):
+            setattr(a,key,value)
+    if a.format=='interactive' and a.cmd in ('trace','impact'):
+        a.explain=True
+    if a.cmd=='explain':
+        a.explain=True
+        a.cmd='trace' if a.feature else 'impact'
+    a.comparison_mode=a.semantic or a.staged or a.working_tree
+    if a.cmd=='impact':
+        if sum(bool(x) for x in [a.file,a.diff,a.staged,a.working_tree])!=1:
+            raise ValueError('impact requires exactly one of --file, --diff BASE..HEAD, --staged or --working-tree')
+        if a.semantic and not (a.diff or a.staged or a.working_tree):
+            raise ValueError('--semantic needs a revision comparison')
+    elif a.comparison_mode or a.direction!='both':
+        raise ValueError('revision and direction options require impact')
+    if a.truth and a.cmd!='benchmark':
+        raise ValueError('--truth requires benchmark')
+    if a.explain and (a.cmd not in ('impact','trace') or not a.scope):
+        raise ValueError('explain requires scoped trace or impact')
+    if a.coverage and (not a.scope or a.cmd not in ('trace','health','impact','design')
+                       or (a.cmd=='design' and a.stage!='verify') or getattr(a,'snapshot',False)):
+        raise ValueError('--coverage requires a scoped trace, impact, health or design verify')
+    if a.comparison_mode and (a.test_results or a.coverage):
+        raise ValueError('use a scoped health or trace to import current evidence separately')
+    if a.format=='interactive' and (a.cmd not in ('impact','health','trace','design') or not a.scope
+                                    or (a.cmd=='design' and a.stage not in ('verify','drift'))):
+        raise ValueError('interactive requires scoped trace, impact, health or design drift/verify')
+    if a.ui_language!='en' and a.format!='interactive':
+        raise ValueError('--ui-language requires --format interactive')
+    if a.semantic_image and a.analysis not in ('semantic','auto'):
+        raise ValueError('--semantic-image requires --analysis semantic or auto')
+    if a.analysis and (not a.scope or a.dart_analyzer):
+        raise ValueError('--analysis requires --scope and cannot accompany --dart-analyzer')
+    if a.analysis in ('semantic','auto') and a.analyzer and a.analyzer!=['auto']:
+        raise ValueError('semantic providers require all selected analyzers')
+    if (a.analysis or a.comparison_mode or a.explain or a.format=='interactive'
+        or a.cmd in ('unresolved','suggest-bindings','benchmark')) and not a.analyzer:
+        a.analyzer=['auto']
+
+
 def validate_options(a):
     diff = getattr(a, 'diff', None)
     bindings = getattr(a, 'bindings', None)
@@ -103,16 +146,16 @@ def validate_options(a):
     line = getattr(a, 'line', None)
     tests = getattr(a, 'test_results', None)
     output_format = getattr(a, 'format', 'json')
-    for present, allowed, name in ((a.scope, ('index','impact','search','trace','sync','health','repair','design'), '--scope'),
-                                  (a.mermaid, ('trace','sync'), '--mermaid'), (a.feature is not None, ('trace','design'), '--feature'),
+    for present, allowed, name in ((a.scope, ('index','impact','search','trace','sync','health','repair','design','benchmark','unresolved','suggest-bindings'), '--scope'),
+                                  (a.mermaid, ('trace','sync'), '--mermaid'), (a.feature is not None, ('trace','design','suggest-bindings'), '--feature'),
                                   (a.query is not None, ('search',), '--query'), (a.file is not None, ('impact',), '--file'),
-                                  (diff is not None, ('impact',), '--diff'), (bindings is not None, ('trace','impact','health','design'), '--bindings'),
+                                  (diff is not None, ('impact',), '--diff'), (bindings is not None, ('trace','impact','health','design','suggest-bindings'), '--bindings'),
                                   (label is not None, ('impact',), '--symbol'), (line is not None, ('impact',), '--line'),
                                   (tests is not None, ('trace','impact','health','design'), '--test-results'),
                                   (output_format == 'html', ('trace','impact','health','design'), '--format html')):
         if present and a.cmd not in allowed:
             raise ValueError(name+' does not apply to this command')
-    if a.cmd == 'impact' and (a.file is None) == (diff is None):
+    if a.cmd == 'impact' and not (a.working_tree or a.staged) and (a.file is None) == (diff is None):
         raise ValueError('impact requires exactly one of --file or --diff BASE..HEAD')
     if label is not None and (a.file is None or diff is not None or not label or len(label) > 180):
         raise ValueError('--symbol requires --file and a bounded exact symbol label')
@@ -124,8 +167,8 @@ def validate_options(a):
         raise ValueError('--test-results requires an approved source scope')
     if getattr(a, 'depth', None) is not None and a.cmd!='impact':
         raise ValueError('--depth is for impact only')
-    if getattr(a, 'offset', 0) and not (diff or a.cmd=='health'):
-        raise ValueError('--offset needs health or impact --diff')
+    if getattr(a, 'offset', 0) and not (diff or a.comparison_mode or a.cmd in ('health','unresolved','suggest-bindings')):
+        raise ValueError('--offset requires a paged query or comparison')
     if getattr(a,'offset',0)<0:
         raise ValueError('--offset must be nonnegative')
     if getattr(a,'baseline',None) is not None or getattr(a,'snapshot',False):
@@ -145,7 +188,7 @@ def validate_options(a):
         raise ValueError('write options are not valid on read-only commands')
     if not 1 <= a.limit <= 100:
         raise ValueError('limit must be 1..100')
-    if a.cmd in ('index','impact','health','repair') and not a.scope:
+    if a.cmd in ('index','impact','health','repair','unresolved','suggest-bindings','benchmark') and not a.scope:
         raise ValueError('provide an approved --scope for this code query')
     if a.cmd == 'trace' and not a.feature:
         raise ValueError('trace requires --feature ID')
@@ -173,11 +216,11 @@ def _repair(a, q, model, ledger, snapshot):
     return model, {'changes':preview, 'written':a.writer_approved, 'acceptance_proven':False}
 
 
-def _diff(q, changes, depth, limit, offset):
+def _diff(q, changes, depth, limit, offset, direction='both', explain=False):
     entries, related, total = [], set(), len(changes['files'])
     for index,item in enumerate(changes['files']):
         visible = offset <= index < offset + limit
-        impact = q.impact(item['path'], limit if visible else 1, include_related=True, depth=depth)
+        impact = q.impact(item['path'], limit if visible else 1, include_related=True, depth=depth, direction=direction, explain=explain)
         related.update(impact.pop('_related_feature_ids'))
         if visible:
             entries.append({'change':item,'impact':impact})
@@ -196,6 +239,12 @@ def cache_base():
 
 
 def run(a):
+    options(a)
+    if a.cmd=='benchmark' and not a.truth:
+        if a.root or a.scope:
+            raise ValueError('use --truth for a project-specific benchmark')
+        import accuracy
+        return accuracy.benchmark()
     if a.cmd == 'cleanup':
         from atlas_cache import cleanup
         return cleanup(cache_base())
@@ -226,6 +275,9 @@ def run(a):
             raise ValueError('Dart analyzer unavailable. Build the local helper first.')
         engine, extract = ((dart_backend.ENGINE_ID,dart_backend.extract) if a.dart_package is None
                            else dart_backend.for_package(a.dart_package))
+    if a.analysis:
+        import semantic
+        engine,extract=semantic.configure(a.analysis,a.semantic_image,engine,extract)
     with _directory(root) as root_fd:
         st = os.fstat(root_fd)
         project, map_path = target(a, root, root_fd)
@@ -270,6 +322,17 @@ def run(a):
         related = set()
         depth = getattr(a,'depth',None) or 1
         offset = getattr(a,'offset',0)
+        if a.comparison_mode:
+            import revisions, symbol_bindings
+            m=ledger('diagnose')
+            bindings=symbol_bindings.load(root_fd,a.bindings) if a.bindings else None
+            result,q,related,meta,warnings=revisions.compare(a,root,st,m,bindings,engine,extract,cache_base())
+            result['test_plan']=review.test_plan(q,related,{},a.limit)
+            document=dict(map=summary(m),graph=meta,result=result,warnings=warnings)
+            if a.format=='interactive':
+                import explorer
+                document['explorer']=explorer.model(q)
+            return document
         if a.scope:
             from atlas_cache import get_index
             if getattr(a, 'diff', None) is not None:
@@ -281,6 +344,12 @@ def run(a):
             meta['call_confidence'] = dict(Counter(edge.get('confidence','UNKNOWN')
                                                    for edge in graph['edges'] if edge['relation']=='calls'))
             warnings = list(graph.get('warnings',[]))
+            if 'semantic' in graph:
+                meta['semantic']=graph['semantic']
+            if a.cmd=='benchmark':
+                import accuracy
+                from test_evidence import read_sidecar
+                return accuracy.score(graph,read_sidecar(root_fd,a.truth,1<<20))
             if change_set is not None:
                 git_changes.verify_checkout(root, change_set['head'], a.scope, backend.SUPPORTED,
                                             engine=engine, fingerprint=meta['fingerprint'])
@@ -293,7 +362,7 @@ def run(a):
         if m.get('missing_sources'):
             warnings.append('Missing source files for recorded features. See map.missing_sources and health.')
         invalid_bindings = {}
-        if a.cmd == 'health':
+        if a.cmd in ('health','suggest-bindings'):
             bindings, invalid_bindings = review.split_bindings(m, bindings)
             if invalid_bindings:
                 warnings.append('Some explicit bindings disagree with the map. Review unmatched_bindings.')
@@ -341,16 +410,21 @@ def run(a):
         elif a.cmd=='impact':
             if change_set is None:
                 result = q.impact(impact_file,a.limit,symbol_label=getattr(a,'symbol',None),
-                                  symbol_line=getattr(a,'line',None), include_related=True, depth=depth)
+                                  symbol_line=getattr(a,'line',None), include_related=True, depth=depth, direction=a.direction, explain=a.explain)
                 related = set(result.pop('_related_feature_ids'))
                 if not result['in_index']:
                     warnings.append('The starting file is not indexed. Only map references are available. '
                                     'Check the path, selected scope and language support before ruling out impact.')
             else:
-                result, related = _diff(q,change_set,depth,a.limit,offset)
+                result, related = _diff(q,change_set,depth,a.limit,offset,a.direction,a.explain)
                 warnings.append('Committed diff paths use the current graph only. Deleted or renamed files may lack old edges.')
                 if result['omitted_file_count']:
                     warnings.append('This page omits changed files. The test plan includes candidates from all pages.')
+        elif a.cmd in ('unresolved','suggest-bindings'):
+            import precision
+            result=precision.diagnostics(q,a.cmd,a.limit,offset,a.feature)
+            if invalid_bindings:
+                result['unmatched_bindings']=invalid_bindings
         elif a.cmd=='health':
             result = {}
             related = set(m['features'])
@@ -365,6 +439,14 @@ def run(a):
         document = {'map':summary(m),'graph':meta,'result':result_map,'warnings':warnings}
         if m.get('missing_sources'):
             document['map']['missing_sources'] = m['missing_sources']
+        if a.format=='interactive':
+            import explorer
+            document['explorer']=explorer.model(q)
+        if a.cmd=='trace' and a.explain:
+            import precision
+            ids={nid for _,targets in q._targets.get(a.feature,()) for nid in targets}
+            positions=sorted({i for nid in ids for i in q.incident.get(nid,())})
+            result['explanations']=[precision.evidence(q,i) for i in positions[:a.limit]]
         selected = {}
         if getattr(a, 'test_results', None) is not None:
             import test_evidence
@@ -394,6 +476,13 @@ def run(a):
             # mutating worktree atomic, but must not knowingly return stale code.
             git_changes.verify_checkout(root, change_set['head'], a.scope, backend.SUPPORTED,
                                             engine=engine, fingerprint=meta['fingerprint'])
+        if a.coverage:
+            import coverage_import
+            document['coverage']=coverage_import.load(a,root,root_fd,st,meta,q,related,selected)
+            warnings.append('Imported coverage is unverified and covers target files, not feature acceptance.')
+            if change_set is not None:
+                git_changes.verify_checkout(root,change_set['head'],a.scope,backend.SUPPORTED,
+                                            engine=engine,fingerprint=meta['fingerprint'])
         if a.cmd=='design':
             return design.execute(root, st, q, meta, selected, document)
         if a.cmd=='health':
@@ -411,6 +500,9 @@ def run(a):
                     warnings.append('Only one snapshot has test results. A missing run is not a fix.')
         if a.cmd in ('impact','trace','health') and graph is not None:
             document['result']['test_plan'] = review.test_plan(q, related, selected, a.limit)
+            if a.coverage:
+                for item in document['result']['test_plan']['recommendations']:
+                    item['coverage']=document['coverage']['features'].get(item['feature'])
         return document
 
 
@@ -420,8 +512,18 @@ def main():
                'health diagnoses links, proposes tests and compares snapshots. '
                'repair previews a JSON mapping of missing feature IDs to replacement files on stdin. '
                'Writing requires both --writer-approved and --expect.')
-    p.add_argument('cmd',choices=('read','check','init','apply','index','trace','impact','search','sync','doctor','cleanup','health','repair'))
+    p.add_argument('cmd',choices=('read','check','init','apply','index','trace','impact','search','sync','doctor','cleanup','health','repair','benchmark','unresolved','suggest-bindings','explain'))
     p.add_argument('--version',action='version',version='Feature Atlas '+release.VERSION)
+    p.add_argument('--truth',help='Explicit JSON array of labelled callers for benchmark')
+    p.add_argument('--direction',choices=('both','callers','dependencies'),default='both')
+    p.add_argument('--analysis',choices=('structural','semantic','auto'))
+    p.add_argument('--semantic-image',help='Trusted local, immutable offline LSP image ID')
+    p.add_argument('--semantic',action='store_true',help='Compare two scoped symbol graphs')
+    p.add_argument('--working-tree',action='store_true',help='Compare HEAD with selected live files, including untracked sources')
+    p.add_argument('--staged',action='store_true',help='Compare HEAD with index blobs')
+    p.add_argument('--explain',action='store_true')
+    p.add_argument('--coverage',help='Explicit scoped JSON report manifest')
+    p.add_argument('--ui-language',choices=('en','ar'),default='en')
     p.add_argument('--depth',type=int,choices=range(1,6),help='impact graph radius, default 1')
     p.add_argument('--offset',type=int,default=0,help='first item in a health or diff page, zero-based')
     p.add_argument('--snapshot',action='store_true',help='health comparison snapshot on stdout')
@@ -437,7 +539,7 @@ def main():
     p.add_argument('--expect',help='token from a fresh read of the same checkout and map'); p.add_argument('--writer-approved',action='store_true')
     p.add_argument('--scope',action='append',default=[],help='approved source file or directory; repeatable')
     p.add_argument('--feature'); p.add_argument('--file'); p.add_argument('--diff'); p.add_argument('--bindings',help='root-level v1 or v2 symbol binding JSON file')
-    p.add_argument('--symbol'); p.add_argument('--line',type=int); p.add_argument('--test-results',help='relative JSON report, imported as unverified claims'); p.add_argument('--format',choices=('json','html'),default='json')
+    p.add_argument('--symbol'); p.add_argument('--line',type=int); p.add_argument('--test-results',help='relative JSON report, imported as unverified claims'); p.add_argument('--format',choices=('json','html','interactive'),default='json')
     p.add_argument('--query'); p.add_argument('--limit',type=int,default=12,help='1–100 displayed results, default 12. Related test runs remain visible.'); p.add_argument('--mermaid',action='store_true')
     if sys.argv[1:2] == ['design']:
         import design_cli
@@ -447,18 +549,24 @@ def main():
             return
     else:
         a=p.parse_args()
+    if a.cmd=='benchmark' and not a.truth and sys.argv[1:]!=['benchmark']:
+        p.error('use benchmark alone, or supply --truth, --root and --scope')
     if a.cmd == 'doctor' and sys.argv[1:] != ['doctor']:
         p.error('doctor inspects this installation only. Use health --root ... --scope ... for a project')
     if a.cmd == 'cleanup' and sys.argv[1:] != ['cleanup']:
         p.error('cleanup accepts no project paths or options')
     try:
         document=run(a)
-        if a.format=='html':
+        if a.format=='interactive':
+            import explorer
+            document.get('map',{}).pop('token',None)
+            print(explorer.render(document,a.ui_language))
+        elif a.format=='html':
             from report_view import render_html
             print(render_html(document))
         else:
             print(json.dumps(document,ensure_ascii=False,sort_keys=True))
-    except (OSError,ValueError,TypeError,KeyError,RuntimeError,ImportError,subprocess.SubprocessError) as exc:
+    except (OSError,ValueError,TypeError,KeyError,RuntimeError,ImportError,IndexError,AttributeError,subprocess.SubprocessError) as exc:
         p.exit(1,'feature-atlas: '+str(exc)+'\n')
     if (a.cmd=='doctor' and not document['ok']) or (a.cmd=='cleanup' and document['failed']):
         p.exit(1)

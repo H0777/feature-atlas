@@ -16,7 +16,8 @@ _REF = re.compile(r'(?:HEAD|[a-fA-F0-9]{7,64}|[A-Za-z0-9][A-Za-z0-9._/-]{0,127})
 _HASH = re.compile(r'[0-9a-f]{40,64}\Z')
 
 
-def _git(root, *args):
+def _git(root, *args, stream=None, cap=None):
+    cap = _MAX_OUTPUT if cap is None else cap
     # Git must not inherit a foreign worktree, injected config, or a project PATH.
     exe = '/usr/bin/git' if Path('/usr/bin/git').is_file() else shutil.which('git', path='/usr/bin:/bin:/usr/local/bin')
     if not exe:
@@ -33,7 +34,7 @@ def _git(root, *args):
     output = bytearray()
     deadline = time.monotonic() + 30
     try:
-        with subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL,
+        with subprocess.Popen(command, env=env, stdin=stream if stream is not None else subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
             try:
                 with selectors.DefaultSelector() as ready:
@@ -42,11 +43,11 @@ def _git(root, *args):
                         remaining = deadline - time.monotonic()
                         if remaining <= 0 or not ready.select(remaining):
                             raise TimeoutError('Git metadata read timed out')
-                        chunk = os.read(process.stdout.fileno(), min(65536, _MAX_OUTPUT + 1 - len(output)))
+                        chunk = os.read(process.stdout.fileno(), min(65536, cap + 1 - len(output)))
                         if not chunk:
                             break
                         output.extend(chunk)
-                        if len(output) > _MAX_OUTPUT:
+                        if len(output) > cap:
                             raise ValueError('Git changed-path output exceeds the safety limit')
                 if process.wait(timeout=max(0, deadline - time.monotonic())):
                     raise subprocess.SubprocessError('Git command failed')

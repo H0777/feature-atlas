@@ -68,6 +68,8 @@ class Query:
         self._file_only = defaultdict(set)
         self._warnings = defaultdict(list)
         self._collect_targets()
+        import precision
+        precision.initialize(self,graph)
 
         # Parallel edges between a pair of files need only one witness for
         # reachability. Prefer a call over an import when both are available.
@@ -235,7 +237,7 @@ class Query:
             result['symbols'] = [self.nodes[k] for k in steps]
         return result
 
-    def impact(self, path, limit=12, *, symbol_label=None, symbol_line=None, include_related=False, depth=1):
+    def impact(self, path, limit=12, *, symbol_label=None, symbol_line=None, include_related=False, depth=1, direction='both', explain=False):
         if not 1 <= limit <= 100:
             raise ValueError('limit must be 1..100')
         if type(depth) is not int or not 1 <= depth <= 5:
@@ -258,13 +260,23 @@ class Query:
                 raise ValueError('symbol line requires a symbol label')
             ids = self.files.get(path, ())
 
-        distance, parents = self._walk(ids[0] if symbols else path, depth, symbols)
+        start = ids[0] if symbols else path
+        if direction not in ('both','callers','dependencies'):
+            raise ValueError('unknown impact direction')
+        if explain or direction!='both':
+            import precision
+            distance, parents, quality, predecessors = precision.walk(self,start,depth,symbols,direction)
+        else:
+            distance, parents = self._walk(start, depth, symbols)
+            quality = {}
         by_target = self._symbols_to_features if symbols else self._files_to_features
         nearest = {}
         for key in distance:
             for fid in by_target.get(key, ()):
-                nearest.setdefault(fid, key)
-        ordered = sorted(nearest, key=lambda fid: (distance[nearest[fid]], fid))
+                old = nearest.setdefault(fid,key)
+                if explain and distance[key]==distance[old] and quality[key]>quality[old]:
+                    nearest[fid]=key
+        ordered = sorted(nearest, key=lambda fid: (distance[nearest[fid]], -quality.get(nearest[fid],0), fid))
         direct = [fid for fid in ordered if distance[nearest[fid]] == 0]
         one = [fid for fid in ordered if distance[nearest[fid]] == 1]
         multi = [fid for fid in ordered if distance[nearest[fid]] >= 2]
@@ -285,6 +297,11 @@ class Query:
             'binding_warnings': warnings[:limit], 'stale_binding_features': stale[:limit],
             'counts': counts, 'code_relations': rel, 'code_relation_count': n, 'acceptance_proven': False,
         }
+        if explain or direction!='both':
+            result['direction'] = direction
+        if explain:
+            for witness in result['impact_paths']:
+                precision.explain_path(self,witness,nearest[witness['feature']],parents,predecessors)
         related = set(nearest).union(planned, incoming, stale)
         if symbols:
             # A known binding one hop away does not establish which symbol

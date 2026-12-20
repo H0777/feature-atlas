@@ -19,6 +19,10 @@ ROLES = {
                    PUBLIC + ('requirements', 'decisions', 'background')),
     'architecture': Role('Challenge component boundaries, failure modes and unnecessary complexity. '
                          'Propose a simpler alternative where justified.', PUBLIC),
+    'regression': Role('Trace compatibility risks, changes to expected calls and missing failure-path tests.', PUBLIC),
+    'test-coverage': Role('Find missing positive, negative and boundary tests for each criterion.', PUBLIC),
+    'consistency': Role('Compare requirements and decisions with targets, relations and criteria. Flag contradictions.',
+                        PUBLIC + ('requirements','decisions')),
     'readiness': Role('Check the plan against expected symbols, dependencies, tests, ordering '
                       'and recovery steps. Identify what prevents implementation.', PUBLIC),
 }
@@ -76,7 +80,7 @@ def dispatch(message, harness, transport):
     return reply
 
 
-def run_pending(doc, harness, transport, *, roles, retries=0):
+def run_pending(doc, harness, transport, *, roles, retries=0, max_sessions=None, max_bytes=None):
     """Review only the caller's explicitly authorized roles, returning an updated copy.
 
     transport(dispatch) -> {session, fresh, response}. One call per fresh session.
@@ -94,14 +98,24 @@ def run_pending(doc, harness, transport, *, roles, retries=0):
     # input list after dispatch has started.
     roles = tuple(roles)
     need(harness in HOSTS and type(retries) is int and 0 <= retries <= 1, 'unknown host or invalid retry limit')
+    for cap in (max_sessions,max_bytes):
+        need(cap is None or type(cap) is int and cap>=0, 'invalid review budget')
     attempts = {}
+    spent = sessions = 0
     used = {v['session'] for v in current['reports'].values()}
     for role in roles:
         task = request(current, role)
         for attempt in range(1, retries + 2):
+            dispatch=handoff(deepcopy(task), harness)['dispatch']
+            size=len(encode(dispatch).encode())
+            if ((max_sessions is not None and sessions>=max_sessions)
+                or (max_bytes is not None and spent+size>max_bytes)):
+                break
+            spent+=size
+            sessions+=1
             attempts[role] = attempt
             try:
-                receipt = transport(handoff(deepcopy(task), harness)['dispatch'])
+                receipt = transport(dispatch)
                 # Even a malformed or unsuccessful receipt can identify a
                 # session that has already seen a task. Never reuse it on retry.
                 need(isinstance(receipt, dict), 'expected session receipt')
@@ -120,5 +134,5 @@ def run_pending(doc, harness, transport, *, roles, retries=0):
             current = candidate
             break
     result = status(current)
-    return dict(spec=current, status=result, attempts=attempts,
+    return dict(spec=current, status=result, attempts=attempts, sessions=sessions, bytes=spent,
                 incomplete=[r for r in roles if r in result['pending']])

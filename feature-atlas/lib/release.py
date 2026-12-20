@@ -8,7 +8,7 @@ import re
 import sys
 import sysconfig
 
-VERSION = '0.5.1'
+VERSION = '0.6.0'
 PACKAGE = Path(__file__).resolve().parents[1]
 
 
@@ -71,7 +71,7 @@ def skill_checks(package, skill, *, local=False):
 
 
 def doctor(package=PACKAGE):
-    import graph_backend, analyzers
+    import graph_backend, analyzers, semantic, coverage_import
     checks = {}
     import host_runtime
     try:
@@ -126,5 +126,8 @@ def doctor(package=PACKAGE):
             'target':target, 'environment':host_runtime.environment(sys.platform, platform.release()),
             'sandbox_detail':sandbox_detail,
             'system':platform.system(), 'machine':platform.machine(), 'python':platform.python_version(),
+            'optional':{'analysis':['structural','semantic','auto'], 'semantic_adapters':sorted(semantic.PROVIDERS),
+                        'server_availability_checked':False, 'reports':sorted([*coverage_import.IMPORTERS,'junit']),
+                        'interactive_languages':['ar','en']},
             'analyzers':analyzers.catalog(dart, checks['parser_versions']),
             'dart_analyzer_available':bool(dart), 'project_checked':False}

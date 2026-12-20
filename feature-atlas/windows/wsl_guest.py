@@ -13,7 +13,7 @@ import tempfile
 
 LAUNCHER = 'feature-atlas/bin/feature-atlas'
 RELATIVE = {'--map', '--scope', '--file', '--bindings', '--baseline', '--test-results',
-            '--input', '--spec', '--memory'}
+            '--input', '--spec', '--memory', '--coverage', '--truth', '--previous'}
 
 
 def translate(args):

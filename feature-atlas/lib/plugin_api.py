@@ -119,6 +119,8 @@ class Syntax:
                     return 'super'
                 if new or (not obj and name[:1].isupper()):
                     return name
+                if not obj and name and field(node, 'function'):
+                    return '@return:' + name
             return '?'
         return ident(node) or '?'
 

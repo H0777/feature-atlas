@@ -1,4 +1,4 @@
-# Optional design workflow in Feature Atlas 0.5.1
+# Optional design workflow in Feature Atlas 0.6.0
 
 Use the design commands for a new requirement, a design review or a check against a current implementation. Existing Atlas queries work without these commands. No project file can opt a user into a review or cause an agent to run.
 
@@ -67,3 +67,13 @@ The workflow was informed by Google's [Elephant-Goldfish Model](https://github.c
 ## Interpreting the evidence
 
 In `drift` and `verify`, each observed relation has `confidence_counts`. A match backed only by inferred links raises `inspect_inferred_relations` in verification. Check the indicated source and a relevant test before relying on it. Imported baselines remain unauthenticated (`baseline_verified: false`). After changing analyzer versions or settings, take a new snapshot before the next edit and keep the old one for its original comparison.
+
+## Optional planning and evidence
+
+Use `design plan --root ROOT --spec current.json --harness generic --max-sessions 2 --max-bytes 64000` to budget serialized dispatch payloads. The defaults are eight sessions and 1 MiB. Set either to zero for triage only. The command never dispatches. The host SDK also accepts these limits on `run_pending` and charges retries.
+
+Add `regression`, `test-coverage` or `consistency` to the author’s reviewer list as needed. The first two see only the public design. Consistency also sees requirements and decisions. Grouping preserves original finding IDs. Differences in severity or remedies at the same quotation require human review.
+
+Supply `--previous prior.json` for a direct predecessor. The plan flags requirements that lost all criteria with tests and targets. With `--changed-only`, reviewers with clean prior reports receive an advisory view of changed sections or appear under unchanged views. A focused task has its own ID. It cannot satisfy a full review. Prior findings or missing reports trigger full tasks. Inspect the pending list before any decision.
+
+For imported JUnit results and target-file coverage, see the [report manifest](../../docs/validation-0.6.0.md#coverage). A failed matching test can flag a criterion. Passing tests alone never certify acceptance.

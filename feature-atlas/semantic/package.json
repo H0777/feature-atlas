@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "pyright": "1.1.403",
+    "typescript": "5.8.3",
+    "typescript-language-server": "4.3.4"
+  }
+}
