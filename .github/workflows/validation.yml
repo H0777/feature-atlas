@@ -108,3 +108,15 @@ jobs:
           $pairs | wsl.exe -d Ubuntu-26.04 --exec /usr/bin/tee /home/atlas/demo/pairs.json | Out-Null
           $scores = python -IB feature-atlas/run.py --distro Ubuntu-26.04 benchmark --root /home/atlas/demo --answers pairs.json | ConvertFrom-Json
           if ($scores.overall.corrected -ne 1) { throw "Incorrect pair score" }
+          $selection = '{"version":1,"targets":[{"file":"src/notices.py","line":1,"label":"send_notice"}]}'
+          $proof = $selection | python -IB feature-atlas/run.py --distro Ubuntu-26.04 audit --root /home/atlas/demo --scope src --mode strict --suggest --input - | ConvertFrom-Json
+          if ($proof.result.suggestions.Count -ne 1 -or $proof.result.evidence[0].flow.single_literal -ne 'true') { throw "Missing verified statement" }
+          $request = $selection | ConvertFrom-Json -AsHashtable
+          $request["packet_id"] = $proof.result.packet_id
+          $request["draft"] = $proof.result.suggestions[0]
+          $bound = ($request | ConvertTo-Json -Depth 6 -Compress) | python -IB feature-atlas/run.py --distro Ubuntu-26.04 audit --root /home/atlas/demo --scope src --mode strict --input - | ConvertFrom-Json
+          if (-not $bound.result.all_supported -or $bound.result.coverage.verified -ne 1) { throw "Unverified draft" }
+          $panel = '{"version":2,"baseline":"plain","rows":[{"model":"demo","case":"booking","id":"q","category":"runtime","lang":"en","trial":"1","truth":"U","answers":{"plain":"N","v8":"U","deep":"U"}}]}'
+          $panel | wsl.exe -d Ubuntu-26.04 --exec /usr/bin/tee /home/atlas/demo/panel.json | Out-Null
+          $result = python -IB feature-atlas/run.py --distro Ubuntu-26.04 benchmark --root /home/atlas/demo --answers panel.json | ConvertFrom-Json
+          if ($result.overall.arms.v8.corrected -ne 1 -or $result.overall.arms.deep.accuracy -ne 1) { throw "Incorrect panel score" }
