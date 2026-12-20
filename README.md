@@ -18,6 +18,16 @@ Trace a feature from a Markdown decision to the code that implements it. Start f
 - **Check `confirm-booking` next.** Its [`confirm_booking()` function](examples/booking/src/booking.py#L3-L4) calls `send_notice()` in that file.
 - **Keep `reminder-plan` separate.** It links to booking only in the product map. It's still a plan, not another implemented caller.
 
+## How Feature Atlas helps reduce AI hallucinations
+
+Ask an agent, “Does confirming a booking deliver a notification?” The strongest answer supported by this example is narrower than the question.
+
+> I found a call to `send_notice()` at [booking.py, line 4](examples/booking/src/booking.py#L4). The [implementation](examples/booking/src/notices.py#L1-L2) returns `True`. I have no evidence of delivery to a recipient. The reminder is still a plan. I have no test report for this checkout.
+
+The [agent instructions](skills/feature-atlas/SKILL.md) ask models to cite the exact source and scope, distinguish inference from observed code, and state what remains unknown. Try removing the call in a private copy and repeating the analysis. A model relying on the feature name or an old map might repeat its earlier answer. A fresh analysis can show the missing link.
+
+[See the evidence checks and counterexamples](docs/grounded-answers.md). The benchmark measures graph accuracy. Measuring hallucinations requires a separate evaluation of model answers.
+
 ## Try the map first
 
 The Feature Atlas map records decisions, feature links and their revision history in Markdown. Try it with Python 3.9 or newer. The demo uses only the standard library.

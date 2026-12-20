@@ -6,6 +6,7 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import time
 
 
 def send(pipe, **fields):
@@ -30,6 +31,18 @@ def read(pipe):
 
 
 def run(command, files, queries, base=Path("/tmp/work")):
+    # Rust source snapshots intentionally exclude Cargo manifests and build scripts.
+    # Use standalone crate roots, without invoking cargo, macros or project commands.
+    rust = command[0] == "rust-analyzer"
+    options = {}
+    if rust:
+        crates = [dict(root_module=str(base / path), deps=[], edition="2021") for path in sorted(files)]
+        options["initializationOptions"] = dict(
+            linkedProjects=[dict(crates=crates)],
+            cargo=dict(buildScripts=dict(enable=False)),
+            procMacro=dict(enable=False),
+            checkOnSave=False,
+        )
     uri = base.as_uri()
     proc = subprocess.Popen(
         command, cwd=base, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
@@ -59,6 +72,7 @@ def run(command, files, queries, base=Path("/tmp/work")):
             "initialize",
             dict(
                 processId=None,
+                **options,
                 rootUri=uri,
                 workspaceFolders=[dict(uri=uri, name="source")],
                 capabilities={
@@ -85,10 +99,15 @@ def run(command, files, queries, base=Path("/tmp/work")):
             )
         found = []
         for i, path, line, col in queries:
-            answer = request(
-                "textDocument/definition",
-                dict(textDocument={"uri": (base / path).as_uri()}, position=dict(line=line, character=col)),
-            )
+            params = dict(textDocument={"uri": (base / path).as_uri()}, position=dict(line=line, character=col))
+            answer = request("textDocument/definition", params)
+            if rust and not found and i == queries[0][0]:
+                # The initial index may still be loading after didOpen.
+                for delay in (0.1, 0.3, 0.6, 1.0):
+                    if answer:
+                        break
+                    time.sleep(delay)
+                    answer = request("textDocument/definition", params)
             if isinstance(answer, dict):
                 answer = [answer]
             if answer and len(answer) == 1:

@@ -99,6 +99,24 @@ class Precision(unittest.TestCase):
         self.assertFalse(d["written"])
         self.assertEqual(old, {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()})
 
+    def test_expected_call_and_test_name_are_not_proof(self):
+        self.cli("design", "draft", "--feature", "confirm-booking", "--input", "design-input.json",
+                 "--save", "sample.atlas.json")
+        args = ("design", "verify", "--spec", "sample.atlas.json", "--analysis", "structural")
+        before = self.cli(*args, "--scope", "src")["result"]
+        self.assertEqual(before["drift"]["relations"]["notify"]["status"], "observed")
+        partial = self.cli(*args, "--scope", "src/booking.py")["result"]
+        self.assertEqual(partial["drift"]["relations"]["notify"]["status"], "unresolved_target")
+        file = self.root / "src/booking.py"
+        file.write_text(file.read_text().replace("return send_notice()", "return True  # send_notice()"))
+        after = self.cli(*args, "--scope", "src")["result"]
+        relation = after["drift"]["relations"]["notify"]
+        self.assertEqual((relation["status"], relation["witnesses"]), ("not_observed", []))
+        for result in (before, partial, after):
+            self.assertEqual(result["criteria"]["confirmed"]["status"], "unreported")
+            self.assertFalse(result["tests_executed"])
+            self.assertFalse(result["acceptance_proven"])
+
     def test_auto_fallback_and_strict_semantic(self):
         d = self.cli("index", "--scope", "src", "--analysis", "auto")
         self.assertEqual(d["graph"]["semantic"]["unavailable"], ["python"])

@@ -2,6 +2,8 @@
 
 The Markdown map, ordinary scoped queries, static HTML and default review roles retain their existing entry points. The commands below opt into extra analysis. Use the verified launcher from outside the project. Run the first examples in a copy of [booking](../examples/booking).
 
+Read [Reducing AI hallucinations](grounded-answers.md) for a claim-by-claim review, a repeatable counterexample and a separate model evaluation protocol.
+
 ## 1. Evidence and accuracy
 
 ```sh
@@ -45,7 +47,7 @@ IMAGE=$(docker image inspect --format '{{.Id}}' atlas-lsp:0.6.0)
 feature-atlas explain --root examples/booking --scope src --file src/notices.py --analysis semantic --semantic-image "$IMAGE"
 ```
 
-The image includes Pyright and TypeScript Language Server for Python, TypeScript and JavaScript. For Go, Java, Kotlin, Rust and Swift the registry defines experimental adapters for gopls, jdtls, kotlin-language-server, rust-analyzer and sourcekit-lsp. Supply your own compatible trusted Python 3 image with these commands. Their real servers need separate validation. Missing project manifests, SDKs, build output or package resolution can limit results. A local Dart helper is separate. The stdio client requests UTF-16 definitions for at most 1024 sites. Only unique, exact local declaration coordinates can confirm an edge. Add trusted providers in `lib/semantic.py` alongside syntax plugins in `lib/analyzers.py`.
+The image includes Pyright and TypeScript Language Server for Python, TypeScript and JavaScript. For Go, Java, Kotlin, Rust and Swift the registry defines experimental adapters for gopls, jdtls, kotlin-language-server, rust-analyzer and sourcekit-lsp. Supply your own compatible trusted Python 3 image with these commands. The [optional provider workflow](../.github/workflows/providers.yml) builds test images and checks exact local definitions against real servers on small synthetic sources. Rust uses standalone crate roots with build scripts and procedural macros disabled. Java stores its workspace and user configuration in temporary storage. Missing project manifests, SDKs, build output or package resolution can limit results. A local Dart helper is separate. The stdio client requests UTF-16 definitions for at most 1024 sites. Only unique, exact local declaration coordinates can confirm an edge. Add trusted providers in `lib/semantic.py` alongside syntax plugins in `lib/analyzers.py`.
 
 ## 2. Revisions and imported evidence
 

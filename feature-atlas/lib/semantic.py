@@ -16,7 +16,7 @@ PROVIDERS = {
     "ecma": ("typescript-language-server", "--stdio"),
     "rust": ("rust-analyzer",),
     "go": ("gopls",),
-    "java": ("jdtls", "-data", "/tmp/workspace"),
+    "java": ("jdtls", "--jvm-arg=-Duser.home=/tmp", "-data", "/tmp/workspace"),
     "kotlin": ("kotlin-language-server",),
     "swift": ("sourcekit-lsp",),
 }

@@ -1,0 +1,75 @@
+name: Feature Atlas isolated language servers
+on:
+  workflow_dispatch:
+  push:
+    branches: [validation/0.6.0]
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [bundled, rust, java, go, kotlin, swift]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+      - name: Build local test image
+        env:
+          LANG_ID: ${{ matrix.language }}
+        run: |
+          set -euo pipefail
+          if [ "$LANG_ID" = bundled ]; then
+            docker build -t atlas/server:test feature-atlas/semantic
+            exit 0
+          fi
+          mkdir "$RUNNER_TEMP/provider"
+          cd "$RUNNER_TEMP/provider"
+          case "$LANG_ID" in
+            go)
+              cat >Dockerfile <<'EOF'
+          FROM golang:1.25-bookworm
+          RUN go install golang.org/x/tools/gopls@v0.20.0
+          ENV GOPATH=/tmp/go GOCACHE=/tmp/gocache GO111MODULE=off
+          EOF
+              ;;
+            rust)
+              cat >Dockerfile <<'EOF'
+          FROM rust:1.92-bookworm
+          RUN rustup component add rust-analyzer rust-src && chmod -R a+rX /usr/local/rustup
+          ENV CARGO_HOME=/tmp/cargo
+          EOF
+              ;;
+            swift)
+              echo 'FROM swift:6.1-noble' > Dockerfile
+              ;;
+            java)
+              curl --retry 3 -fsSL https://download.eclipse.org/jdtls/milestones/1.46.1/jdt-language-server-1.46.1-202504011455.tar.gz -o server.tar.gz
+              echo 'f435fdf6db3aa0d1598ef0f11f80bb20e09e67009001382719c313eff07de02c  server.tar.gz' | sha256sum -c -
+              mkdir server && tar -xzf server.tar.gz -C server
+              echo 'FROM eclipse-temurin:21-jdk-noble' >Dockerfile
+              echo 'COPY server /opt/server' >>Dockerfile
+              echo 'ENV PATH="/opt/server/bin:${PATH}"' >>Dockerfile
+              ;;
+            kotlin)
+              curl --retry 3 -fsSL https://github.com/fwcd/kotlin-language-server/releases/download/1.3.13/server.zip -o server.zip
+              echo '4fe7d71d087b307c7869036171bd9d8c6a4284cd7c25b89098b0a24eb2d9b6d2  server.zip' | sha256sum -c -
+              unzip -q server.zip
+              echo 'FROM eclipse-temurin:17-jdk-noble' >Dockerfile
+              echo 'COPY server /opt/server' >>Dockerfile
+              echo 'ENV PATH="/opt/server/bin:${PATH}"' >>Dockerfile
+              ;;
+          esac
+          echo 'RUN apt-get update -qq && apt-get install -y --no-install-recommends python3' >>Dockerfile
+          docker build -t atlas/server:test .
+      - name: Confirm a local declaration through the offline worker
+        run: |
+          python -IB feature-atlas/install.py
+          image=$(docker image inspect atlas/server:test --format '{{.Id}}')
+          feature-atlas/venv/bin/python -IB feature-atlas/ci/live_providers.py "${{ matrix.language }}" "$image"
