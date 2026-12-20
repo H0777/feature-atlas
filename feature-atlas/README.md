@@ -8,22 +8,22 @@
 
 ## Verify the release
 
-Choose the archive for your platform for version 0.8.1 from [GitHub Releases](https://github.com/H0777/feature-atlas/releases). Local development archives have no GitHub attestation. Verify the **unopened archive** with a trusted [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) before extracting it or running any bundled code. Use one command for your platform.
+Choose the archive for your platform for version 0.9.0 from [GitHub Releases](https://github.com/H0777/feature-atlas/releases). Local development archives have no GitHub attestation. Verify the **unopened archive** with a trusted [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) before extracting it or running any bundled code. Use one command for your platform.
 
 **macOS and Linux**
 
 ```sh
-gh attestation verify feature-atlas-0.8.1.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.8.1 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.9.0.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.9.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 ```
 
 **Windows PowerShell**
 
 ```powershell
-gh attestation verify feature-atlas-0.8.1-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.8.1 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.9.0-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.9.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 if ($LASTEXITCODE -ne 0) { throw 'Release verification failed' }
 ```
 
-Stop on any error. The attestation binds the archive digest to this repository, tag and build workflow. For a particular trusted commit, also pass `--source-digest` with its full Git SHA. To check the standalone instructions or checksum manifest, substitute `feature-atlas-skill-0.8.1.zip` or `SHA256SUMS` for the archive name. A checksum from the same unverified source alone cannot establish origin.
+Stop on any error. The attestation binds the archive digest to this repository, tag and build workflow. For a particular trusted commit, also pass `--source-digest` with its full Git SHA. To check the standalone instructions or checksum manifest, substitute `feature-atlas-skill-0.9.0.zip` or `SHA256SUMS` for the archive name. A checksum from the same unverified source alone cannot establish origin.
 
 Extract into a new user-owned directory. Keep the launcher outside the inspected project. The `doctor` command checks the runtime after setup. It cannot detect every change to an installed copy. If in doubt, start from a freshly verified archive. For offline transfer, verify on a connected trusted machine and compare SHA-256 hashes after copying.
 
@@ -96,7 +96,7 @@ These commands do not change the example. `reminder-plan` stays `planned`; `acce
 
 With `--analyzer auto`, Python labels this call `INFERRED`. Without that option Graphify can report `EXTRACTED`. The labels reflect how a backend obtained a link. Neither proves runtime execution. `graph.call_confidence` counts calls across the indexed scope. Passing `--bindings feature-atlas-targets.json` to `impact` makes both features direct because that example explicitly binds both to the sender.
 
-Feature Atlas 0.8.1 includes a [discoverable skill](../skills/feature-atlas/SKILL.md). Install its `SKILL.md`, `LICENSE` and `references/usage-ar.md` together, and point the trusted user-local launcher at a separate tool checkout with its own virtual environment. Run `"$ATLAS" --version` and `"$ATLAS" doctor`. Doctor checks the host, worker confinement in a child process, pins, local skill version and optional Dart availability. It exits nonzero for a failed core check. It never inspects the target project.
+Feature Atlas 0.9.0 includes a [discoverable skill](../skills/feature-atlas/SKILL.md). Install its `SKILL.md`, `LICENSE` and `references/usage-ar.md` together, and point the trusted user-local launcher at a separate tool checkout with its own virtual environment. Run `"$ATLAS" --version` and `"$ATLAS" doctor`. Doctor checks the host, worker confinement in a child process, pins, local skill version and optional Dart availability. It exits nonzero for a failed core check. It never inspects the target project.
 
 ```sh
 "$ATLAS" health --root "$DEMO" --scope src --analyzer auto --bindings feature-atlas-targets.json

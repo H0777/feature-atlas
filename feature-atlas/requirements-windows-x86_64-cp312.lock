@@ -1,0 +1,23 @@
+# Feature Atlas Windows x64, CPython 312 (GIL enabled). PyPI binary wheels only.
+# graphifyy-0.9.127-py3-none-any.whl
+graphifyy==0.9.127 --hash=sha256:47db9ff91dabcca9b119019629b6e8644b425a405af3e2a6b73a8d00fba30ef1
+# networkx-3.7-py3-none-any.whl
+networkx==3.7 --hash=sha256:e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0
+# tree_sitter-0.25.2-cp312-cp312-win_amd64.whl
+tree-sitter==0.25.2 --hash=sha256:6d0302550bbe4620a5dc7649517c4409d74ef18558276ce758419cf09e578897
+# tree_sitter_python-0.25.0-cp310-abi3-win_amd64.whl
+tree-sitter-python==0.25.0 --hash=sha256:9bcde33f18792de54ee579b00e1b4fe186b7926825444766f849bf7181793a76
+# tree_sitter_javascript-0.25.0-cp310-abi3-win_amd64.whl
+tree-sitter-javascript==0.25.0 --hash=sha256:e5ed840f5bd4a3f0272e441d19429b26eedc257abe5574c8546da6b556865e3c
+# tree_sitter_typescript-0.23.2-cp39-abi3-win_amd64.whl
+tree-sitter-typescript==0.23.2 --hash=sha256:3f730b66396bc3e11811e4465c41ee45d9e9edd6de355a58bbbc49fa770da8f9
+# tree_sitter_go-0.25.0-cp310-abi3-win_amd64.whl
+tree-sitter-go==0.25.0 --hash=sha256:30d4ada57a223dfc2c32d942f44d284d40f3d1215ddcf108f96807fd36d53022
+# tree_sitter_rust-0.24.2-cp39-abi3-win_amd64.whl
+tree-sitter-rust==0.24.2 --hash=sha256:4529c125d928882ddfb879fdc6bc0704913261ecc078b6fa7902559e0daf200d
+# tree_sitter_kotlin-1.1.0-cp39-abi3-win_amd64.whl
+tree-sitter-kotlin==1.1.0 --hash=sha256:d4d3f330f515ba8b91da04a5335eb9ff3ce071c7b7855958912f2560f6e14976
+# tree_sitter_swift-0.7.4-cp38-abi3-win_amd64.whl
+tree-sitter-swift==0.7.4 --hash=sha256:6edfdeff86d842e7ee54f2a5d77dad9b6d9cc8b9f1ae0342e1c4349c44348803
+# tree_sitter_java-0.23.5-cp39-abi3-win_amd64.whl
+tree-sitter-java==0.23.5 --hash=sha256:1ee45e790f8d31d416bc84a09dac2e2c6bc343e89b8a2e1d550513498eedfde7

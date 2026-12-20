@@ -4,6 +4,8 @@ from collections import Counter, defaultdict
 import hashlib
 import json
 import os
+if os.name == 'nt':
+    import winfs as os
 import re
 import stat
 

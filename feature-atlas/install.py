@@ -1,4 +1,4 @@
-"""Provision a trusted Feature Atlas checkout on macOS, Linux or Windows via WSL 2."""
+"""Provision a trusted Feature Atlas checkout on macOS, Linux or Windows x64."""
 import argparse
 import importlib.util
 import json
@@ -37,7 +37,14 @@ def existing_venv(prefix):
     if not os.path.lexists(prefix):
         return False
     cfg = prefix / 'pyvenv.cfg'
-    if (prefix.is_symlink() or not prefix.is_dir() or prefix.stat().st_uid != os.getuid()
+    if os.name == 'nt':
+        import winfs
+        with winfs.directory(prefix) as fd:
+            if (not winfs.private(fd) or cfg.is_symlink() or not cfg.is_file()
+                    or not (prefix/'Scripts/python.exe').is_file()
+                    or not (prefix/'worker/python.exe').is_file()):
+                raise ValueError('Unrecognized or shared Windows environment')
+    elif (prefix.is_symlink() or not prefix.is_dir() or prefix.stat().st_uid != os.getuid()
             or prefix.stat().st_mode & 0o022 or cfg.is_symlink() or not cfg.is_file()
             or cfg.stat().st_uid != os.getuid() or cfg.stat().st_mode & 0o022
             or not (prefix / 'bin/python').is_file() or not os.access(prefix / 'bin/python', os.X_OK)):
@@ -54,10 +61,20 @@ def existing_venv(prefix):
 
 
 def preflight(prefix, wheelhouse):
-    if (sys.implementation.name != 'cpython' or sys.version_info[:2] != (3, 14)
+    windows = sys.platform == 'win32'
+    if windows:
+        sys.path.insert(0, str(PACKAGE / 'lib'))
+        import winfs
+        with winfs.directory(PACKAGE):
+            pass
+    if (sys.implementation.name != 'cpython' or not (
+            sys.version_info[:2] == (3, 14) or windows and (3, 12, 6) <= sys.version_info < (3, 14))
             or sys.maxsize < 2**32 or sysconfig.get_config_var('Py_GIL_DISABLED')):
-        raise ValueError('Run with GIL-enabled 64-bit CPython 3.14 and venv support.')
-    if not ((PACKAGE / 'lib/living_map.py').samefile(PACKAGE.parent / 'scripts/map.py')
+        raise ValueError('Use 64-bit CPython 3.14 with GIL and venv (Windows x64 also accepts 3.12.6+ and 3.13).')
+    engine = PACKAGE / 'lib/living_map.py'
+    script = PACKAGE.parent / 'scripts/map.py'
+    if not (script.is_file() and (engine.samefile(script) or
+            (windows and not engine.is_symlink() and engine.read_bytes() == b'../../scripts/map.py'))
             and (EXAMPLE / 'src').is_dir() and (PACKAGE.parent / 'LICENSE').is_file()
             and all((SKILL / f).is_file() and not (SKILL / f).is_symlink() for f in SKILL_FILES)
             and (PACKAGE / 'references/usage-ar.md').is_file()
@@ -80,6 +97,8 @@ def preflight(prefix, wheelhouse):
         if not ok:
             raise ValueError(reason)
         import graph_backend
+        if windows:
+            name += '-cp%d%d' % sys.version_info[:2]
         lock = PACKAGE / f'requirements-{name}.lock'
         verify_lock(lock, graph_backend._PINS)
         return lock, reuse
@@ -142,15 +161,23 @@ def provision(prefix, lock, wheelhouse, env):
                    stdout=sys.stderr, check=True)
     source = (['--no-index', '--find-links', wheelhouse.resolve()] if wheelhouse
               else ['--index-url', 'https://pypi.org/simple'])
-    subprocess.run([prefix / 'bin/python', '-IB', '-m', 'pip', '--isolated',
+    python = prefix / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+    subprocess.run([python, '-IB', '-m', 'pip', '--isolated',
                     '--disable-pip-version-check', '--no-cache-dir', '--require-virtualenv',
                     'install', '--no-input', '--no-deps', '--only-binary=:all:', '--require-hashes',
                     *source, '-r', lock], env=env, stdout=sys.stderr, check=True)
 
 
+    if os.name == 'nt':
+        import win_guard
+        win_guard.prepare(prefix/'worker', packages=prefix/'Lib/site-packages')
+
+
 def smoke_test(env):
     def output(*args):
-        run = subprocess.run([LAUNCHER, *args], env=env, stdout=subprocess.PIPE, timeout=90)
+        launcher = ([PACKAGE/'venv/Scripts/python.exe', '-IB', '-X', 'utf8', PACKAGE/'lib/atlas.py']
+                    if os.name == 'nt' else [LAUNCHER])
+        run = subprocess.run([*launcher, *args], env=env, stdout=subprocess.PIPE, timeout=90)
         if run.returncode:
             raise ValueError(f'{args[0]} failed. {run.stdout.decode(errors="replace")[:1000]}')
         return json.loads(run.stdout)
@@ -170,6 +197,9 @@ def install(prefix, lock, wheelhouse, reuse):
     with tempfile.TemporaryDirectory(prefix='atlas-setup-') as work:
         tmp = str(Path(work).resolve())
         env = {'HOME': tmp, 'TMPDIR': tmp, 'PATH': os.defpath, 'PIP_CONFIG_FILE': os.devnull}
+        if os.name == 'nt':
+            env.update(SystemRoot=os.environ['SystemRoot'], LOCALAPPDATA=tmp, APPDATA=tmp,
+                       TEMP=tmp, TMP=tmp, USERPROFILE=tmp)
         if reuse:
             smoke_test(env)
             return
@@ -181,6 +211,30 @@ def install(prefix, lock, wheelhouse, reuse):
         except BaseException:
             if prefix.exists() and os.path.samestat(created, prefix.lstat()):
                 shutil.rmtree(prefix)
+            raise
+
+
+def windows_skill(home, write):
+    # Create the instruction package as one directory. No Developer Mode required.
+    import winfs
+    dest = home/'.agents/skills/feature-atlas'
+    try:
+        with winfs.directory(dest.parent, create=write):
+            if os.path.lexists(dest):
+                with winfs.directory(dest):
+                    if (any(p.is_symlink() or p.is_junction() for p in dest.rglob('*')) or
+                            any((dest/f).read_bytes() != (SKILL/f).read_bytes() for f in SKILL_FILES)):
+                        raise ValueError('Refusing to overwrite a different Windows skill registration')
+                return
+            if write:
+                with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+                    folder = Path(tmp)/'skill'
+                    for name in SKILL_FILES:
+                        (folder/name).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(SKILL/name, folder/name)
+                    folder.rename(dest)
+    except FileNotFoundError:
+        if write or os.path.lexists(dest):
             raise
 
 
@@ -211,7 +265,7 @@ def main():
         parser.error('An explicit wheelhouse or distribution must not be empty.')
     prefix = PACKAGE / 'venv'
     try:
-        if sys.platform == 'win32':
+        if sys.platform == 'win32' and args.distro:
             return subprocess.run(windows_command(args)).returncode
         if args.distro:
             raise ValueError('--distro is only for the Windows WSL 2 launcher.')
@@ -219,17 +273,22 @@ def main():
         wheelhouse = Path(args.wheelhouse) if args.wheelhouse is not None else None
         lock, reuse = preflight(prefix, wheelhouse)
         home = Path.home().resolve(strict=True) if args.register else None
-        if home is not None:
+        if home is not None and os.name != 'nt':
             registration(home)
+        elif home is not None:
+            windows_skill(home, False)
         if not args.check:
             install(prefix, lock, wheelhouse, reuse)
             if home is not None:
                 # Recheck all destinations after the potentially long installation.
-                register(registration(home))
+                if os.name == 'nt':
+                    windows_skill(home, True)
+                else:
+                    register(registration(home))
     except (ImportError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         parser.exit(1, f'feature-atlas setup failed. {exc}\n')
     print(json.dumps({'ok': True, 'check_only': args.check, 'lock': lock.name,
-                      'launcher': str(LAUNCHER), 'existing_venv': reuse,
+                      'launcher': str(PACKAGE/'run.py' if os.name == 'nt' else LAUNCHER), 'existing_venv': reuse,
                       'registered': args.register and not args.check}))
 
 

@@ -45,6 +45,10 @@ def _confine(work: Path, root: Path) -> None:
     """Irreversible kernel confinement, in the disposable worker only."""
     import ctypes
 
+    if sys.platform == "win32":
+        from win_guard import require_container
+        require_container()
+        return
     if sys.platform == "linux":
         from linux_guard import confine
         confine(work, root)
@@ -79,6 +83,8 @@ def _project(raw, files):
     groups = defaultdict(set)
     for obj in raw["nodes"]:
         path, label, old = obj.get("source_file"), obj.get("label"), obj.get("id")
+        if os.name == 'nt' and isinstance(path, str):
+            path = path.replace(chr(92), '/')
         if path not in files or obj.get("file_type") != "code" or not old or not label:
             continue
         pos = re.fullmatch(r"L([1-9][0-9]{0,8})", obj.get("source_location") or "")
@@ -130,7 +136,7 @@ def _worker():
     import importlib
     import sysconfig
 
-    if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode and sys.prefix != sys.base_prefix):
+    if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode and (os.name == "nt" or sys.prefix != sys.base_prefix)):
         raise RuntimeError("the parser requires an isolated, no-site virtual environment")
     # Import only the trusted adapters before the sandbox drops access to them.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -147,7 +153,7 @@ def _worker():
     sys.path.pop(0)
     # Python 3.14 knows the venv prefix even with -S. Add its two trusted
     # package directories literally, without running .pth or sitecustomize.
-    for key in ("purelib", "platlib"):
+    for key in (() if os.name == "nt" else ("purelib", "platlib")):
         site_packages = sysconfig.get_path(key)
         if site_packages not in sys.path:
             sys.path.append(site_packages)
@@ -253,14 +259,18 @@ def extract_incremental(root: Path, files: list[str], previous: dict, *, plugins
                 data = source.read(MAX_FILE_BYTES + 1)
             if len(data) > MAX_FILE_BYTES:
                 raise ValueError("Graphify input byte limit exceeded; narrow the scope")
-            with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400), "wb") as copy:
+            with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600 if os.name == "nt" else 0o400), "wb") as copy:
                 copy.write(data)
-        result = subprocess.run(
-            [sys.executable, "-IBS", str(Path(__file__).resolve()), "--worker"], cwd=corpus,
-            env={"HOME": str(private), "TMPDIR": str(private), "PATH": ""}, umask=0o077,
-            input=json.dumps({"files": names, "previous": previous, "plugins": plugins, "flow": flow}, separators=(",", ":")).encode(),
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120,
-        )
+        payload = json.dumps({"files": names, "previous": previous, "plugins": plugins, "flow": flow}, separators=(",", ":")).encode()
+        if os.name == "nt":
+            from win_guard import run
+            result = run(corpus, private, payload)
+        else:
+            result = subprocess.run(
+                [sys.executable, "-IBS", str(Path(__file__).resolve()), "--worker"], cwd=corpus,
+                env={"HOME": str(private), "TMPDIR": str(private), "PATH": ""}, umask=0o077,
+                input=payload, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120,
+            )
     if result.returncode == 65:
         raise ValueError("Graphify output limit exceeded; narrow the scope")
     if result.returncode:

@@ -3,6 +3,8 @@ import argparse
 from dataclasses import dataclass
 import json
 import os
+if os.name == 'nt':
+    import winfs as os
 import re
 import secrets
 import sys
@@ -185,6 +187,10 @@ def read_input(fd, name):
     return json.loads(raw.decode(), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
 
 
+def _private_output(fd):
+    return os.private(fd) if os.name == 'nt' else not os.fstat(fd).st_mode & 0o077
+
+
 def save(fd, name, result, *, before_publish=None):
     spec.need(re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}\.atlas\.json',name),
               'choose a fresh root-level NAME.atlas.json')
@@ -194,7 +200,7 @@ def save(fd, name, result, *, before_publish=None):
     # Keep uncommitted private memory out of the requested name even on abort.
     temp = '.atlas-design-' + secrets.token_hex(16)
     with _exclusive(fd, temp) as out:
-        spec.need(not os.fstat(out).st_mode & 0o077, 'private design file permissions required')
+        spec.need(_private_output(out), 'private design file permissions required')
         spec.need(os.write(out, data) == len(data), 'incomplete design write')
         os.fsync(out)
         staged = os.fstat(out)
@@ -202,15 +208,18 @@ def save(fd, name, result, *, before_publish=None):
             before_publish()
         os.lseek(out, 0, os.SEEK_SET)
         spec.need(os.read(out, len(data)+1) == data, 'design staging readback failed')
-        spec.need(staged.st_nlink == 1 and not staged.st_mode & 0o077
+        spec.need(staged.st_nlink == 1 and _private_output(out)
                   and _same_entry(staged, os.stat(temp, dir_fd=fd, follow_symlinks=False)),
                   'design staging path changed during save')
-        os.link(temp, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+        if os.name == 'nt':
+            os.publish(temp, name, fd)
+        else:
+            os.link(temp, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
         try:
             _unlink_owned(fd,temp,out)
             live = os.fstat(out)
             os.lseek(out, 0, os.SEEK_SET)
-            spec.need(live.st_nlink == 1 and not live.st_mode & 0o077
+            spec.need(live.st_nlink == 1 and _private_output(out)
                       and os.read(out, len(data)+1) == data
                       and _same_entry(live, os.stat(name, dir_fd=fd, follow_symlinks=False)),
                       'design output path changed during save')

@@ -20,6 +20,16 @@ def _git(root, *args, stream=None, cap=None):
     cap = _MAX_OUTPUT if cap is None else cap
     # Git must not inherit a foreign worktree, injected config, or a project PATH.
     exe = '/usr/bin/git' if Path('/usr/bin/git').is_file() else shutil.which('git', path='/usr/bin:/bin:/usr/local/bin')
+    if os.name == 'nt':
+        # Ignore relative PATH entries and the selected checkout.
+        exe = None
+        for entry in os.environ.get('PATH', '').split(os.pathsep):
+            folder = Path(entry)
+            if folder.is_absolute():
+                path = (folder/'git.exe').resolve()
+                if root.resolve() not in path.parents and path.is_file():
+                    exe = str(path)
+                    break
     if not exe:
         raise ValueError('Git is required for committed diff selection')
     env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
@@ -27,6 +37,8 @@ def _git(root, *args, stream=None, cap=None):
                GIT_OPTIONAL_LOCKS='0', GIT_NO_REPLACE_OBJECTS='1', GIT_NO_LAZY_FETCH='1',
                GIT_TERMINAL_PROMPT='0', GIT_ALLOW_PROTOCOL='', GIT_LITERAL_PATHSPECS='1',
                PATH='/usr/bin:/bin:/usr/local/bin')
+    if os.name == 'nt':
+        env['PATH'] = os.pathsep.join((str(Path(exe).parent), os.path.join(os.environ['SystemRoot'],'System32')))
     command = [exe, '-C', str(root), '--no-optional-locks',
                '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=' + os.devnull, *args]
     # Stop the producer at the byte limit. Checking after communicate() would
@@ -37,6 +49,29 @@ def _git(root, *args, stream=None, cap=None):
         with subprocess.Popen(command, env=env, stdin=stream if stream is not None else subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
             try:
+                if os.name == 'nt':
+                    # WinSock selectors cannot monitor anonymous pipe handles.
+                    import threading
+                    expired = threading.Event()
+                    def stop():
+                        expired.set()
+                        process.kill()
+                    timer = threading.Timer(30, stop)
+                    timer.start()
+                    try:
+                        while True:
+                            chunk = os.read(process.stdout.fileno(), min(65536, cap + 1 - len(output)))
+                            if not chunk:
+                                break
+                            output.extend(chunk)
+                            if len(output) > cap:
+                                raise ValueError('Git changed-path output exceeds the safety limit')
+                        code = process.wait(timeout=max(0, deadline - time.monotonic()))
+                        if expired.is_set() or code:
+                            raise subprocess.SubprocessError('Git command failed')
+                        return bytes(output)
+                    finally:
+                        timer.cancel()
                 with selectors.DefaultSelector() as ready:
                     ready.register(process.stdout, selectors.EVENT_READ)
                     while True:

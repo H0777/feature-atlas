@@ -6,10 +6,11 @@ Filename and binary exclusions are conservative filters, not a content-level DLP
 scanner. Private cache entries contain graph JSON, bounded structural facts for
 incremental extraction, fingerprints and an integrity checksum.
 """
-import fcntl
+import os
+if os.name != 'nt':
+    import fcntl
 import hashlib
 import json
-import os
 import re
 import secrets
 import stat
@@ -22,6 +23,13 @@ from pathlib import Path
 from typing import Callable, Optional
 
 
+if os.name == 'nt':
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import winfs as os
+    finally:
+        sys.path.pop(0)
+
 MAX_SCOPES = 64
 MAX_DEPTH = 32
 MAX_ENTRIES = 20_000
@@ -30,7 +38,7 @@ MAX_FILE_BYTES = 1 << 20
 MAX_TOTAL_BYTES = 16 << 20
 MAX_CACHE_BYTES = 32 << 20
 LOCK_TIMEOUT_SECONDS = 30.0
-_NAMESPACE = 'feature-atlas-v2'
+_NAMESPACE = 'v2' if os.name == 'nt' else 'feature-atlas-v2'
 # Never persist raw parser diagnostics: upstream notices can contain arbitrary source text.
 _PUBLIC_NOTICES = frozenset(('Semantic provider unavailable for part of the selected scope. Structural evidence retained.',
     "Edges with ambiguous upstream identifiers were omitted.",
@@ -125,7 +133,7 @@ def _absolute(path):
     path = Path(path)
     if '..' in path.parts:
         raise ValueError('parent traversal in root/cache path is not allowed')
-    return Path('/').joinpath(*path.absolute().parts[1:])
+    return path.absolute()
 
 
 def _mkdir_at(fd, name):
@@ -138,6 +146,10 @@ def _mkdir_at(fd, name):
 @contextmanager
 def _directory(path, create=False, exclude=None, *, trusted=False):
     """Pin every component in turn; O_NOFOLLOW alone protects only the final one."""
+    if os.name == 'nt':
+        with os.directory(path, create, exclude) as fd:
+            yield fd
+        return
     fd = os.open('/', _DIR)
     try:
         for part in path.parts[1:]:
@@ -168,18 +180,22 @@ def _cache_directory(base, key, root_fd):
     with ExitStack() as stack:
         parent = stack.enter_context(_directory(base, create=True, exclude=os.fstat(root_fd)))
         st = os.fstat(parent)
-        if st.st_uid != os.geteuid() or st.st_mode & 0o022:
+        if (not os.private(parent) if os.name == 'nt' else st.st_uid != os.geteuid() or st.st_mode & 0o022):
             raise ValueError('cache base is not owned by the caller or is not protected from writes')
         for part in (_NAMESPACE, key):
             _mkdir_at(parent, part)
             parent = stack.enter_context(_opened(part, _DIR, parent))
             st = os.fstat(parent)
-            if st.st_uid != os.geteuid() or st.st_mode & 0o077:
+            if (not os.private(parent) if os.name == 'nt' else st.st_uid != os.geteuid() or st.st_mode & 0o077):
                 raise ValueError('cache directory is not private')
         yield base / _NAMESPACE / key, parent
 
 
 def _private_file(st):
+    if os.name == 'nt':
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            raise ValueError('expected a single-link cache file')
+        return
     if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != os.geteuid()
             or st.st_mode & 0o077):
         raise ValueError('cache file must be a private, owned, single-link regular file')
@@ -203,10 +219,15 @@ def _locked(parent, *, wait=True):
             fd = stack.enter_context(_opened(name, flags, parent))
         st = os.fstat(fd)
         _private_file(st)
+        if os.name == 'nt' and not os.private(fd):
+            raise ValueError('lock ACL must be private')
         deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS
         while True:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if os.name == 'nt':
+                    os.lock(fd)
+                else:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
                 if not wait:
@@ -230,6 +251,8 @@ def _read_entry(parent):
     if st.st_size > MAX_CACHE_BYTES:
         return None
     with _opened('index.json', _READ, parent) as fd:
+        if os.name == 'nt' and not os.private(fd):
+            raise ValueError('cache ACL must be private')
         _private_file(os.fstat(fd))
         if _signature(st) != _signature(os.fstat(fd)):
             raise ValueError('cache file changed while opening')
@@ -523,7 +546,7 @@ def _remove_stage(parent, name, stage_fd, *, pinned=False):
         if depth > 40:
             raise ValueError('unexpected cache staging depth')
         st = os.fstat(child)
-        if st.st_uid != os.geteuid() or st.st_mode & 0o077:
+        if (not os.private(child) if os.name == 'nt' else st.st_uid != os.geteuid() or st.st_mode & 0o077):
             raise ValueError('cache staging directory is not private')
         # A live indexer pins its own stage before any source is copied.
         # If renamed, scrub that same descriptor and still reject the new
@@ -549,6 +572,37 @@ def _remove_stage(parent, name, stage_fd, *, pinned=False):
     remove(parent, name, stage_fd, 0)
 
 
+def _remove_windows_stage(parent, name):
+    import shutil
+    if not re.fullmatch(r'snapshot-[0-9a-f]{32}', name):
+        raise ValueError('unexpected staging name')
+    with _opened(name, _DIR, parent) as stage:
+        if not os.private(stage):
+            raise ValueError('cache staging ACL must be private')
+        path = os.path_of(stage)
+    shutil.rmtree(path)
+
+
+@contextmanager
+def _windows_stage(parent, name):
+    # On abnormal exit Windows closes stdin and releases the byte-range lock.
+    # The watcher must reacquire that lock before recovering a private stage.
+    with subprocess.Popen([sys.executable, '-IBS', str(Path(__file__).resolve()),
+                           '--watch-win', os.path_of(parent), name],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          creationflags=subprocess.CREATE_NO_WINDOW) as guard:
+        try:
+            if guard.stdout.read(1) != b'1':
+                raise RuntimeError('could not start snapshot watcher')
+            yield
+        finally:
+            try:
+                _remove_windows_stage(parent, name)
+            finally:
+                guard.stdin.write(b'1')
+                guard.stdin.flush()
+
+
 def _recover(parent):
     # A killed process cannot run finally. Only reap reserved names, under its OS lock.
     removed = 0
@@ -557,8 +611,11 @@ def _recover(parent):
             if i >= 128:
                 raise ValueError('unexpected number of cache staging entries')
             if re.fullmatch(r'snapshot-[0-9a-f]{32}', item.name):
-                with _opened(item.name, _DIR, parent) as stage_fd:
-                    _remove_stage(parent, item.name, stage_fd)
+                if os.name == 'nt':
+                    _remove_windows_stage(parent, item.name)
+                else:
+                    with _opened(item.name, _DIR, parent) as stage_fd:
+                        _remove_stage(parent, item.name, stage_fd)
                 removed += 1
             elif re.fullmatch(r'write-[0-9a-f]{32}', item.name):
                 _private_file(os.stat(item.name, dir_fd=parent, follow_symlinks=False))
@@ -574,13 +631,13 @@ def cleanup(cache_base):
         try:
             base = stack.enter_context(_directory(_absolute(cache_base), trusted=True))
             st = os.fstat(base)
-            if st.st_uid != os.geteuid() or st.st_mode & 0o022:
+            if (not os.private(base) if os.name == 'nt' else st.st_uid != os.geteuid() or st.st_mode & 0o022):
                 raise ValueError('unsafe cache base')
             namespace = stack.enter_context(_opened(_NAMESPACE, _DIR, base))
         except FileNotFoundError:
             return result
         st = os.fstat(namespace)
-        if st.st_uid != os.geteuid() or st.st_mode & 0o077:
+        if (not os.private(namespace) if os.name == 'nt' else st.st_uid != os.geteuid() or st.st_mode & 0o077):
             raise ValueError('cache namespace is not private')
         with os.scandir(namespace) as listing:
             for item in listing:
@@ -589,7 +646,7 @@ def cleanup(cache_base):
                 try:
                     with _opened(item.name, _DIR, namespace) as parent:
                         st = os.fstat(parent)
-                        if st.st_uid != os.geteuid() or st.st_mode & 0o077:
+                        if (not os.private(parent) if os.name == 'nt' else st.st_uid != os.geteuid() or st.st_mode & 0o077):
                             raise ValueError('cache directory is not private')
                         with _locked(parent, wait=False) as lock:
                             if lock is None:
@@ -611,8 +668,10 @@ def _populate(directory, tree):
             with _opened(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, directory) as fd:
                 with os.fdopen(os.dup(fd), 'wb') as stream:
                     stream.write(value)
-                os.fchmod(fd, 0o400)
-    os.fchmod(directory, 0o500)
+                if os.name != 'nt':
+                    os.fchmod(fd, 0o400)
+    if os.name != 'nt':
+        os.fchmod(directory, 0o500)
 
 
 def _watch_stage(parent, stage, lock, name):
@@ -682,6 +741,15 @@ def _snapshot(parent, parent_fd, inputs, lock):
     # The builder receives a read-only child. Its adjacent disposable workspace
     # is inside the same reserved stage and is recovered under the same lock.
     source = parent / name / 'source'
+    if os.name == 'nt':
+        with _windows_stage(parent_fd, name):
+            with _opened(name, _DIR, parent_fd) as stage_fd:
+                os.mkdir('source', 0o700, dir_fd=stage_fd)
+                with _opened('source', _DIR, stage_fd) as fd:
+                    _populate(fd, tree)
+                    _same_cache_directory(source, fd)
+                    yield source
+        return
     with _opened(name, _DIR, parent_fd) as stage_fd:
         with _guarded_stage(parent_fd, stage_fd, lock, name):
             os.mkdir('source', 0o700, dir_fd=stage_fd)
@@ -806,6 +874,16 @@ def _index(root, root_fd, scopes, directory, cache_fd, key, engine_id, supported
     if data is not None:
         _write_entry(cache_fd, data)
     return graph, meta
+
+
+if __name__ == '__main__' and os.name == 'nt' and sys.argv[1:2] == ['--watch-win']:
+    os.write(1, b'1')
+    if os.read(0, 1) == b'':
+        with _directory(Path(sys.argv[2])) as fd:
+            if os.private(fd):
+                with _locked(fd, wait=False) as held:
+                    if held is not None:
+                        _remove_windows_stage(fd, sys.argv[3])
 
 
 if __name__ == '__main__' and len(sys.argv) == 6 and sys.argv[1] == '--watch-stage':

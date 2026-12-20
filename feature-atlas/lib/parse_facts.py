@@ -8,6 +8,7 @@ expressions or diagnostics) cause that file to be parsed again on the next edit.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import re
 
@@ -71,7 +72,7 @@ class FileFacts:
         self.budget = MAX_FACT_BYTES
 
     def _convert(self, path, data, root, loading):
-        name = str(path)
+        name = Path(path).as_posix()
         if name not in self.names or not isinstance(data, dict):
             raise ValueError
         # Round-trip before parent resolvers modify the parser's dicts in place.
@@ -94,6 +95,8 @@ class FileFacts:
             for row in values:
                 if not isinstance(row, dict) or not required <= row.keys() <= allowed:
                     raise ValueError
+                if os.name == 'nt' and isinstance(row.get('source_file'), str):
+                    row['source_file'] = row['source_file'].replace(chr(92), '/')
                 if field == 'nodes' and row.get('file_type') != 'code':
                     raise ValueError
                 if field != 'nodes' and row.get('source_file') != name:
@@ -114,7 +117,7 @@ class FileFacts:
                     else:
                         if row['target'] != self.make_id(target):
                             raise ValueError
-                        target = str(Path(target).relative_to(root))
+                        target = Path(target).relative_to(root).as_posix()
                         if target not in self.names:
                             raise ValueError
                         row['target_file'], row['target'] = target, ''
@@ -138,7 +141,7 @@ class FileFacts:
             self.budget -= size
 
     def load(self, path, root, **kwargs):
-        name = str(path)
+        name = Path(path).as_posix()
         if name not in self.previous:
             return None
         try:
@@ -152,6 +155,6 @@ class FileFacts:
 
     def save(self, path, result, root, **kwargs):
         try:
-            self._keep(str(path), self._convert(path, result, root, False))
+            self._keep(Path(path).as_posix(), self._convert(path, result, root, False))
         except (KeyError, TypeError, ValueError, RecursionError):
             pass  # Unrecognized metadata is deliberately never persisted.

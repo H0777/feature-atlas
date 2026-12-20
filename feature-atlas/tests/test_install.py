@@ -33,7 +33,7 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual(name, f'{platform}-{arch}')
                 lock = PACKAGE / f'requirements-{name}.lock'
                 install.verify_lock(lock, _PINS)
-        for system, machine in [('win32', 'AMD64'), ('linux', 'ppc64le')]:
+        for system, machine in [('win32', 'i686'), ('linux', 'ppc64le')]:
             with self.assertRaises(ValueError):
                 host_runtime.target(system, machine)
 

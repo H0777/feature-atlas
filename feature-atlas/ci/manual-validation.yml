@@ -35,6 +35,39 @@ jobs:
           python -IB -m unittest discover -s feature-atlas/tests
           feature-atlas/venv/bin/python -IB -m unittest discover -s feature-atlas/lib
           feature-atlas/bin/feature-atlas trace --root examples/booking --feature confirm-booking --scope src
+  native-windows:
+    name: Windows x64 native / Python ${{ matrix.python }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: ${{ matrix.python }}
+          architecture: x64
+      - name: Verify the native ZIP independently of WSL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tag = (python -IB -c "import sys; sys.path.insert(0, 'feature-atlas/lib'); import release; print('v'+release.VERSION)")
+          python -IB scripts/package_release.py $tag "$env:RUNNER_TEMP/archives"
+          Expand-Archive -LiteralPath (Get-Item "$env:RUNNER_TEMP/archives/*-windows.zip").FullName -DestinationPath "$env:RUNNER_TEMP/unpacked"
+          Set-Location -LiteralPath (Get-Item "$env:RUNNER_TEMP/unpacked/feature-atlas-*").FullName
+          python -IB feature-atlas/run.py install --check
+          python -IB feature-atlas/run.py install
+          python -IB feature-atlas/run.py doctor
+          python -IB -m unittest discover -s feature-atlas/windows -p test_native.py -v
+          $env:GIT_CONFIG_COUNT = '1'
+          $env:GIT_CONFIG_KEY_0 = 'core.autocrlf'
+          $env:GIT_CONFIG_VALUE_0 = 'false'
+          python -IB -m unittest discover -s feature-atlas/lib -p test_git_changes.py -v
   windows-client:
     # No WSL guest is provisioned by this job. See windows/README.md for a live check.
     runs-on: windows-2025
@@ -49,4 +82,4 @@ jobs:
       - name: Test Windows Markdown engine
         run: python -IB scripts/test_map.py
       - name: Test WSL command forwarding and Windows paths
-        run: python -IB -m unittest discover -s feature-atlas/windows
+        run: python -IB -m unittest discover -s feature-atlas/windows -p test_atlas_wsl.py

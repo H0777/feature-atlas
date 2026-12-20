@@ -20,6 +20,13 @@ import subprocess
 import sys
 
 _SCRIPT = Path(__file__).resolve()
+if os.name == 'nt':
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import winfs as os
+    finally:
+        sys.path.pop(0)
+
 _DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 _READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 _MAP_LIMIT = 16 << 20                # Native format requires strictly less.
@@ -54,6 +61,10 @@ def _root_path(root):
 @contextmanager
 def _directory(parts, start=None):
     """Walk components individually: O_NOFOLLOW only applies to the final name."""
+    if os.name == 'nt' and start is None:
+        with os.directory(Path(*parts)) as fd:
+            yield fd
+        return
     fd = os.open('/', _DIR) if start is None else os.dup(start)
     try:
         for part in parts:
@@ -74,7 +85,7 @@ def _id(root, project, st):
 def project_id(root, project) -> str:
     """Identity of this named checkout and project, including the root inode."""
     root = _root_path(root)
-    with _directory(root.parts[1:]) as fd:
+    with _directory(root.parts if os.name == 'nt' else root.parts[1:]) as fd:
         return _id(root, project, os.fstat(fd))
 
 
@@ -98,7 +109,7 @@ def _snapshot_args(snapshot):
 def operate(root, project, map_path, cmd, *, expect=None, record=None, snapshot=None) -> dict:
     """Return a full, path-bound map model. No caller cwd change or writer timeout."""
     root = _root_path(root)
-    with _directory(root.parts[1:]) as fd:
+    with _directory(root.parts if os.name == 'nt' else root.parts[1:]) as fd:
         checkout_id = _id(root, project, os.fstat(fd))
         if snapshot is not None:
             snapshot = _snapshot_args(snapshot)
@@ -107,7 +118,7 @@ def operate(root, project, map_path, cmd, *, expect=None, record=None, snapshot=
         _need(len(data) <= _REQUEST_LIMIT, 'ledger request too large')
         # communicate() drains both pipes; Popen's context manager waits, rather
         # than killing a child that might be holding the original native lock.
-        with subprocess.Popen([sys.executable, '-IB', str(_SCRIPT)], cwd=root,
+        with subprocess.Popen([sys.executable, '-IB', '-X', 'utf8', str(_SCRIPT)], cwd=root,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               start_new_session=cmd in ('init', 'apply', 'repair')) as worker:
             output, error = worker.communicate(data)
@@ -180,7 +191,7 @@ def _model(native, raw, project, checkout_id, path, *, diagnose=False):
 
 
 def _live_root(root, cwd_stat, parts=(), parent=None):
-    with _directory(root.parts[1:]) as live:
+    with _directory(root.parts if os.name == 'nt' else root.parts[1:]) as live:
         _need(os.path.samestat(cwd_stat, os.fstat(live)), 'checkout directory changed')
         if parent is not None:
             with _directory(parts, live) as current:
@@ -255,7 +266,8 @@ def _write(native, request, root, cwd_stat, relative, parent):
     with ExitStack() as stack:
         # Reject a foreign or stale expectation without touching even the lock
         # namespace. Pin the original; recheck its identity *under* the lock.
-        before, original = _read(parent, name, pin=stack)
+        # MoveFileEx requires the destination handle closed on Windows.
+        before, original = _read(parent, name, pin=None if os.name == 'nt' else stack)
         _need(request['expect'] == _token(checkout_id, path, native.digest(before)), 'stale map: read again')
         _live_root(root, cwd_stat, relative.parts[:-1], parent)
         lock_fd = stack.enter_context(_exclusive(parent, lock, str(os.getpid()).encode('ascii')))
@@ -267,7 +279,7 @@ def _write(native, request, root, cwd_stat, relative, parent):
             staged = stack.enter_context(_exclusive(parent, temp))
             with os.fdopen(staged, 'wb', closefd=False) as f:
                 f.write(data)
-            if original is not None:
+            if original is not None and os.name != 'nt':
                 os.fchmod(staged, stat.S_IMODE(original.st_mode))
             os.fsync(staged)
             staged_version = os.fstat(staged)
@@ -288,7 +300,9 @@ def _write(native, request, root, cwd_stat, relative, parent):
         if data is not None:
             _need(_same_entry(_lstat(parent, temp), staged_version), 'staging file changed')
             _need(_same_entry(_lstat(parent, name), original), 'map target changed before publication')
-            if original is None:
+            if original is None and os.name == 'nt':
+                os.publish(temp, name, parent)
+            elif original is None:
                 # Publish a complete new file with no overwrite, even on POSIX
                 # platforms without a no-replace rename operation.
                 os.link(temp, name, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
@@ -309,7 +323,13 @@ def _write(native, request, root, cwd_stat, relative, parent):
 
 
 def _worker(request):
-    import living_map as native  # Trusted sibling, only imported inside the worker.
+    if os.name == 'nt':
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('living_map', _SCRIPT.parents[2]/'scripts/map.py')
+        native = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(native)
+    else:
+        import living_map as native
     cmd, project, root = request['cmd'], request['project'], _root_path(request['root'])
     _need(str(root) == request['root'], 'worker requires a canonical checkout path')
     _need(cmd in ('read', 'check', 'diagnose', 'init', 'apply', 'repair'), 'unknown ledger operation')

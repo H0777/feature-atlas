@@ -15,8 +15,12 @@ class RuntimeTests(unittest.TestCase):
             for system, prefix in [('darwin', 'macos'), ('linux', 'linux')]:
                 self.assertEqual(host.target(system, name), prefix + '-' + expected)
 
-    def test_native_windows_and_unknown_architectures_require_other_runtimes(self):
-        for key in [('win32', 'AMD64'), ('linux', 'i686'), ('freebsd', 'amd64')]:
+    def test_native_windows_x64(self):
+        self.assertEqual(host.target('win32','AMD64'), 'windows-x86_64')
+        self.assertEqual(host.environment('win32','10'), 'windows')
+
+    def test_unknown_architectures_require_other_runtimes(self):
+        for key in [('win32', 'i686'), ('linux', 'i686'), ('freebsd', 'amd64')]:
             with self.assertRaises(ValueError):
                 host.target(*key)
 

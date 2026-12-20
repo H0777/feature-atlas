@@ -8,7 +8,7 @@ import re
 import sys
 import sysconfig
 
-VERSION = '0.8.1'
+VERSION = '0.9.0'
 PACKAGE = Path(__file__).resolve().parents[1]
 
 
@@ -81,7 +81,7 @@ def doctor(package=PACKAGE):
     checks['platform'] = target is not None
     checks['sandbox'], sandbox_detail = host_runtime.probe()
     checks['interpreter'] = (sys.implementation.name == 'cpython' and sys.maxsize > 2**32
-                             and sys.version_info[:2] == (3, 14) and sys.prefix != sys.base_prefix
+                             and (sys.version_info[:2] == (3, 14) or (os.name == 'nt' and sys.version_info[:2] in ((3,12),(3,13)))) and sys.prefix != sys.base_prefix
                              and not sysconfig.get_config_var('Py_GIL_DISABLED'))
     try:
         graph_backend._verify_runtime()
@@ -100,7 +100,7 @@ def doctor(package=PACKAGE):
              if local else package.parent/'skills/feature-atlas')
     skill_version, metadata_checks = skill_checks(package, skill, local=local)
     checks.update(metadata_checks)
-    launcher = package/'bin/feature-atlas'
+    launcher = package/('run.py' if os.name == 'nt' else 'bin/feature-atlas')
     checks['launcher'] = launcher.is_file() and os.access(launcher, os.X_OK)
     if local:
         for key, link, expected in (('codex', '.agents/skills/feature-atlas', skill),

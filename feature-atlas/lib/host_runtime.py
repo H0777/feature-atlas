@@ -9,8 +9,10 @@ import tempfile
 
 
 def target(system, machine):
+    if system == 'win32' and machine.lower() in ('amd64', 'x86_64'):
+        return 'windows-x86_64'
     if system not in ('linux', 'darwin'):
-        raise ValueError('Use Linux, macOS or a supported WSL2 distribution on Windows.')
+        raise ValueError('Use native Windows x64, Linux, macOS or WSL 2.')
     arch = {'x86_64': 'x86_64', 'amd64': 'x86_64',
             'arm64': 'arm64', 'aarch64': 'arm64'}.get(machine.lower())
     if not arch:
@@ -21,7 +23,7 @@ def target(system, machine):
 def environment(system, kernel):
     if system == 'linux' and 'microsoft' in kernel.lower():
         return 'wsl2' if 'wsl2' in kernel.lower() else 'wsl'
-    return {'linux': 'linux', 'darwin': 'macos'}.get(system, 'unsupported')
+    return {'win32': 'windows', 'linux': 'linux', 'darwin': 'macos'}.get(system, 'unsupported')
 
 
 def _mac_worker():
@@ -47,6 +49,9 @@ def _mac_worker():
 def probe():
     try:
         target(sys.platform, platform.machine())
+        if sys.platform == 'win32':
+            import win_guard
+            return win_guard.probe()
         if sys.platform == 'linux':
             libc = os.confstr('CS_GNU_LIBC_VERSION') or ''
             version = re.fullmatch(r'glibc (\d+)\.(\d+)', libc)

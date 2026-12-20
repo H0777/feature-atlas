@@ -13,6 +13,19 @@ from typing import Any, cast
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # trusted installed siblings; never the project root
+if os.name == 'nt':
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import winfs as os
+    finally:
+        sys.path.pop(0)
+
+if os.name == 'nt':
+    # Git for Windows and the Windows archive store the POSIX symlink as text.
+    import importlib.util
+    _spec = importlib.util.spec_from_file_location('living_map', HERE.parents[1]/'scripts/map.py')
+    sys.modules['living_map'] = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(sys.modules['living_map'])
 import bridge
 import git_changes
 import graph_backend as backend
@@ -261,10 +274,19 @@ def _diff(q, changes, depth, limit, offset, direction='both', explain=False):
 
 
 def cache_base():
+    if os.name == 'nt':
+        return Path(os.environ['LOCALAPPDATA']) / 'FeatureAtlas'
     return Path.home() / '.cache/feature-atlas/v1'
 
 
 def run(a):
+    if os.name == 'nt':
+        for key in ('file', 'map', 'test_results', 'input', 'spec', 'baseline', 'answers', 'claims'):
+            value = getattr(a, key, None)
+            if isinstance(value, str):
+                setattr(a, key, value.replace(chr(92), '/'))
+        if a.scope:
+            a.scope = [s.replace(chr(92), '/') for s in a.scope]
     options(a)
     if a.cmd=='benchmark' and not a.truth and not a.answers:
         if a.root or a.scope:

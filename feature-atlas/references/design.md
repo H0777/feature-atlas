@@ -1,4 +1,4 @@
-# Optional design workflow in Feature Atlas 0.8.1
+# Optional design workflow in Feature Atlas 0.9.0
 
 Use the design commands for a new requirement, a design review or a check against a current implementation. Existing Atlas queries work without these commands. No project file can opt a user into a review or cause an agent to run.
 

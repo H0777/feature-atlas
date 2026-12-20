@@ -9,10 +9,17 @@ PACKAGE = Path(__file__).resolve().parent
 
 def command(args, system):
     python = [sys.executable, '-IB']
+    if system == 'win32' and args[:1] != ['--distro']:
+        if args[:1] == ['install']:
+            return python + ['-X', 'utf8', str(PACKAGE / 'install.py'), *args[1:]]
+        exe = PACKAGE / 'venv/Scripts/python.exe'
+        if not exe.is_file():
+            raise ValueError('Install first with py -3 -IB feature-atlas/run.py install')
+        return [str(exe), '-IB', '-X', 'utf8', str(PACKAGE / 'lib/atlas.py'), *args]
     if system == 'win32':
         return python + [str(PACKAGE / 'windows/atlas_wsl.py'), *args]
     if system not in ('darwin', 'linux'):
-        raise ValueError('Supported hosts are macOS, glibc Linux and Windows with WSL 2.')
+        raise ValueError('Supported hosts are macOS, glibc Linux and Windows x64.')
     if args[:1] == ['--distro']:
         raise ValueError('--distro selects a WSL 2 distribution on Windows only.')
     if args[:1] == ['install']:
@@ -27,7 +34,7 @@ def main(args):
         print('run.py [--distro NAME] install [--check] [--wheelhouse DIR]\n'
               'run.py [--distro NAME] doctor\n'
               'run.py [--distro NAME] COMMAND --root PROJECT [ATLAS OPTIONS]\n'
-              'Use --distro on Windows only. On macOS and Linux, install accepts --register.')
+              'Windows runs natively by default. Use --distro NAME only for WSL 2.')
         return 0
     cmd = command(args, sys.platform)
     if os.name == 'nt':
