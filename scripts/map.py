@@ -74,9 +74,17 @@ def read_version(path):
          'map must be a bounded regular file with a single link')
     flags = os.O_RDONLY | getattr(os,'O_NOFOLLOW',0) | getattr(os,'O_NONBLOCK',0) | getattr(os,'O_BINARY',0)
     with os.fdopen(os.open(path,flags),'rb') as stream:
-        need(signature(named) == signature(os.fstat(stream.fileno())), 'map changed before reading')
+        opened = os.fstat(stream.fileno())
+        # Windows may report creation time via lstat and metadata change
+        # time via fstat in st_ctime_ns. Compare each clock to its own source.
+        if os.name == 'nt':
+            matches = (signature(named)[:-1] == signature(opened)[:-1]
+                       and getattr(named, 'st_birthtime_ns', None) == getattr(opened, 'st_birthtime_ns', None))
+        else:
+            matches = signature(named) == signature(opened)
+        need(matches, 'map changed before reading')
         data = stream.read(named.st_size + 1)
-        need(len(data) == named.st_size and signature(named) == signature(os.fstat(stream.fileno()))
+        need(len(data) == named.st_size and signature(opened) == signature(os.fstat(stream.fileno()))
              and same_entry(path,named), 'map changed during read')
     return data, named
 

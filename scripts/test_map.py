@@ -44,6 +44,15 @@ class MapTests(unittest.TestCase):
             self.assertNotEqual(call(self.root,'check').returncode,0)
             self.assertEqual(self.file.read_bytes(),malformed)
 
+    def test_read_and_write_after_timestamp_change(self):
+        # Separate creation and modification times even on fast Windows runners.
+        os.utime(self.file, (1600000000, 1600000000))
+        before = self.file.read_bytes()
+        self.assertEqual(ok(call(self.root, 'read'))['token'], self.rev)
+        self.assertEqual(self.file.read_bytes(), before)
+        self.save(add())
+        ok(call(self.root, 'check'))
+
     def test_multiple_hardlinks_are_rejected_without_splitting_map(self):
         other=self.root/'shared.md'
         os.link(self.file,other)
