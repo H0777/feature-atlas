@@ -2,7 +2,7 @@ name: Feature Atlas manual validation
 on:
   workflow_dispatch:
   push:
-    branches: ['validation/0.7.0']
+    branches: ['validation/0.8.0']
 permissions:
   contents: read
 jobs:

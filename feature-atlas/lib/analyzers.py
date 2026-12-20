@@ -53,7 +53,7 @@ def catalog(dart, parsers):
             for k, p in PLUGINS.items()}
 
 
-def select(names, package=None):
+def select(names, package=None, *, flow=False):
     import graph_backend as base
     import dart_backend
     chosen = set(names)
@@ -73,6 +73,8 @@ def select(names, package=None):
     adapters = sorted(chosen - {'dart'})
     digest = hashlib.sha256(json.dumps([base.ENGINE_ID, base._PINS, adapters, dart_id], sort_keys=True).encode())
     modules = {'analyzers', 'plugin_api', 'symbol_graph', 'graph_backend'}
+    if flow:
+        modules.add("flow_facts")
     for key in chosen:
         modules.update(sources(key))
     for name in sorted(modules):
@@ -91,7 +93,7 @@ def select(names, package=None):
 
         if ast:
             active = sorted({BY_SUFFIX[Path(path).suffix.lower()] for path in ast})
-            merge(base.extract_incremental(root, ast, {}, plugins=active)[0])
+            merge(base.extract_incremental(root, ast, {}, plugins=active,flow=flow)[0])
         if dart:
             graph = native(root, dart)
             for node in graph['nodes']:

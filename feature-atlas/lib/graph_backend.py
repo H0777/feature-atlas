@@ -140,6 +140,8 @@ def _worker():
         from analyzers import load
         from symbol_graph import build
         adapters = load(request["plugins"])
+        if request.get("flow"):
+            from flow_facts import observe
     root, work = Path.cwd(), Path(os.environ["TMPDIR"])
     _confine(work, root)
     sys.path.pop(0)
@@ -151,7 +153,7 @@ def _worker():
             sys.path.append(site_packages)
     _verify_runtime()
     if request.get("plugins"):
-        graph = build(request["files"], adapters, MAX_NODES, MAX_EDGES, MAX_LABEL, _OutputLimit)
+        graph = build(request["files"], adapters, MAX_NODES, MAX_EDGES, MAX_LABEL, _OutputLimit, observe if request.get("flow") else None)
         payload = json.dumps({"graph": graph, "facts": {}, "reused": 0},
                              separators=(",", ":"), ensure_ascii=False).encode()
         if len(payload) > MAX_GRAPH_BYTES:
@@ -204,7 +206,7 @@ def extract(root: Path, files: list[str]) -> dict:
     return extract_incremental(root, files, {})[0]
 
 
-def extract_incremental(root: Path, files: list[str], previous: dict, *, plugins=()) -> tuple[dict, dict, int]:
+def extract_incremental(root: Path, files: list[str], previous: dict, *, plugins=(), flow=False) -> tuple[dict, dict, int]:
     """Reuse approved parser facts only; always link the entire current corpus."""
     root = root.resolve(strict=True)
     if len(files) > MAX_FILES:
@@ -256,7 +258,7 @@ def extract_incremental(root: Path, files: list[str], previous: dict, *, plugins
         result = subprocess.run(
             [sys.executable, "-IBS", str(Path(__file__).resolve()), "--worker"], cwd=corpus,
             env={"HOME": str(private), "TMPDIR": str(private), "PATH": ""}, umask=0o077,
-            input=json.dumps({"files": names, "previous": previous, "plugins": plugins}, separators=(",", ":")).encode(),
+            input=json.dumps({"files": names, "previous": previous, "plugins": plugins, "flow": flow}, separators=(",", ":")).encode(),
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120,
         )
     if result.returncode == 65:

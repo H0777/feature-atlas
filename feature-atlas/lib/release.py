@@ -8,7 +8,7 @@ import re
 import sys
 import sysconfig
 
-VERSION = '0.7.0'
+VERSION = '0.8.0'
 PACKAGE = Path(__file__).resolve().parents[1]
 
 
@@ -126,7 +126,7 @@ def doctor(package=PACKAGE):
             'target':target, 'environment':host_runtime.environment(sys.platform, platform.release()),
             'sandbox_detail':sandbox_detail,
             'system':platform.system(), 'machine':platform.machine(), 'python':platform.python_version(),
-            'optional':{'guard':1,'source_only':True,'ground':True,'paired_answers':1,'analysis':['structural','semantic','auto'], 'semantic_adapters':sorted(semantic.PROVIDERS),
+            'optional':{'audit_modes':['basic','balanced','strict','deep'],'panel_score':2,'guard':1,'source_only':True,'ground':True,'paired_answers':1,'analysis':['structural','semantic','auto'], 'semantic_adapters':sorted(semantic.PROVIDERS),
                         'server_availability_checked':False, 'reports':sorted([*coverage_import.IMPORTERS,'junit']),
                         'interactive_languages':['ar','en']},
             'analyzers':analyzers.catalog(dart, checks['parser_versions']),

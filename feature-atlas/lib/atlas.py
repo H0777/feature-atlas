@@ -98,7 +98,7 @@ def read_record():
 
 def options(a):
     for key,value in dict(format='json',analyzer=None,test_results=None,direction='both',analysis=None,semantic_image=None,semantic=False,explain=False,
-                          staged=False,working_tree=False,coverage=None,truth=None,answers=None,claims=None,strict=False,no_conflicts=False,source_only=False,ground=False,ui_language='en').items():
+                          staged=False,working_tree=False,coverage=None,truth=None,answers=None,audit=False,mode=None,input=None,include_lines=False,suggest=False,claims=None,strict=False,no_conflicts=False,source_only=False,ground=False,ui_language='en').items():
         if not hasattr(a,key):
             setattr(a,key,value)
     if a.format=='interactive' and a.cmd in ('trace','impact'):
@@ -117,6 +117,16 @@ def options(a):
     if a.answers is not None:
         if a.cmd!='benchmark' or not a.answers or a.truth is not None or a.scope:
             raise ValueError('use benchmark --root ROOT --answers FILE alone')
+    if a.cmd=='audit':
+        if a.claims or a.strict or a.no_conflicts or a.source_only or a.dart_analyzer or not a.input:
+            raise ValueError('audit requires --input FILE or - and uses --mode for policy')
+        a.audit=True
+        a.mode=a.mode or 'balanced'
+        a.cmd='guard'
+        a.claims=a.input
+        a.strict=a.mode in ('strict','deep')
+    elif a.mode or a.suggest or a.include_lines or (a.input is not None and a.cmd!='design'):
+        raise ValueError('use audit for answer options')
     if a.cmd=='guard':
         if not a.claims or not a.scope or (a.strict and a.no_conflicts):
             raise ValueError('guard needs --claims and --scope. Strict mode requires conflict checks')
@@ -142,8 +152,8 @@ def options(a):
     if a.format=='interactive' and (a.cmd not in ('impact','health','trace','design') or not a.scope
                                     or (a.cmd=='design' and a.stage not in ('verify','drift'))):
         raise ValueError('interactive requires scoped trace, impact, health or design drift/verify')
-    if a.ui_language!='en' and a.format!='interactive':
-        raise ValueError('--ui-language requires --format interactive')
+    if a.ui_language!='en' and a.format!='interactive' and not (a.audit and a.suggest):
+        raise ValueError('--ui-language requires --format interactive or audit --suggest')
     if a.semantic_image and a.analysis not in ('semantic','auto'):
         raise ValueError('--semantic-image requires --analysis semantic or auto')
     if a.analysis and (not a.scope or a.dart_analyzer):
@@ -280,7 +290,11 @@ def run(a):
         import answer_benchmark
         from test_evidence import read_sidecar
         with _directory(root) as fd:
-            return answer_benchmark.score(read_sidecar(fd,a.answers,4<<20))
+            data=read_sidecar(fd,a.answers,4<<20)
+            if isinstance(data,dict) and data.get('version')==2:
+                import panel_score
+                return panel_score.score(data)
+            return answer_benchmark.score(data)
     validate_options(a)
     impact_file = bridge.source_key(a.file) if a.cmd == 'impact' and a.file is not None else None
     if impact_file and (root / impact_file).resolve() != root / impact_file:
@@ -289,7 +303,7 @@ def run(a):
     engine, extract = backend.ENGINE_ID, backend.extract
     if getattr(a,'analyzer',None):
         import analyzers
-        engine, extract = analyzers.select(a.analyzer, a.dart_package)
+        engine, extract = analyzers.select(a.analyzer, a.dart_package,flow=a.audit and a.mode!='basic')
     elif getattr(a,'dart_analyzer',False):
         import dart_backend
         if not dart_backend.available():
@@ -301,6 +315,9 @@ def run(a):
         engine,extract=semantic.configure(a.analysis,a.semantic_image,engine,extract)
     with _directory(root) as root_fd:
         st = os.fstat(root_fd)
+        if a.audit:
+            import answer_audit
+            a.audit_context=answer_audit.context(a,root,root_fd)
         project, map_path = target(a, root, root_fd)
         expected = hashlib.sha256(json.dumps([str(root),project,int(st.st_dev),int(st.st_ino)],ensure_ascii=False,separators=(',',':')).encode('utf-8')).hexdigest()
 
@@ -553,8 +570,12 @@ def main():
                'health diagnoses links, proposes tests and compares snapshots. '
                'repair previews a JSON mapping of missing feature IDs to replacement files on stdin. '
                'Writing requires both --writer-approved and --expect.')
-    p.add_argument('cmd',choices=('read','check','init','apply','index','trace','impact','search','sync','doctor','cleanup','health','repair','benchmark','unresolved','suggest-bindings','explain','guard'))
+    p.add_argument('cmd',choices=('read','check','init','apply','index','trace','impact','search','sync','doctor','cleanup','health','repair','benchmark','unresolved','suggest-bindings','explain','guard','audit'))
     p.add_argument('--version',action='version',version='Feature Atlas '+release.VERSION)
+    p.add_argument('--mode',choices=('basic','balanced','strict','deep'),help='Optional audit policy')
+    p.add_argument('--suggest',action='store_true',help='Suggest directly verifiable statements from the selected audit packet')
+    p.add_argument('--include-lines',action='store_true',help='Include bounded target source lines in a local audit packet')
+    p.add_argument('--input',help='audit v1 JSON project-relative file or - for stdin')
     p.add_argument('--ground',action='store_true',help='Mark unknown runtime and evidence boundaries in scoped JSON')
     p.add_argument('--source-only',action='store_true',help='Check only source citations across eligible code extensions without parsing')
     p.add_argument('--claims',help='guard v1 propositions, scoped JSON file or - for stdin')
@@ -619,7 +640,7 @@ def main():
             print(json.dumps(document,ensure_ascii=False,sort_keys=True))
     except (OSError,ValueError,TypeError,KeyError,RuntimeError,ImportError,IndexError,AttributeError,subprocess.SubprocessError) as exc:
         p.exit(1,'feature-atlas: '+str(exc)+'\n')
-    if a.cmd=='guard' and a.strict and not document['result']['all_supported']:
+    if a.cmd=='guard' and a.strict and document['result'].get('draft_checked',True) and not document['result']['all_supported']:
         p.exit(2)
     if (a.cmd=='doctor' and not document['ok']) or (a.cmd=='cleanup' and document['failed']):
         p.exit(1)

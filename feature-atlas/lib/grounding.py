@@ -262,7 +262,11 @@ def check(a, fd, root, st, extensions, document, q, selected, stream):
         require(
             atlas_cache._fingerprint(inputs, meta["engine"]) == meta["fingerprint"], "guard scope changed"
         )
-        out = evaluate(data, q, inputs, selected, document, strict=a.strict, conflicts=not a.no_conflicts)
+        if a.audit:
+            import answer_audit
+            out=answer_audit.audit(data,q,inputs,selected,document,a,root,fd)
+        else:
+            out = evaluate(data, q, inputs, selected, document, strict=a.strict, conflicts=not a.no_conflicts)
         if a.source_only:
             require(
                 all(row["kind"] == "citation" for row in out["claims"]),

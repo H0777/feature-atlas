@@ -130,6 +130,9 @@ class Graph:
                 fn = self.add(path, kind, name, node.start_point.row + 1, owner)
                 self.arities[fn] = adapter.arity(node)
                 self.declaration(fn, node, owner)
+                if getattr(self, "observe", None):
+                    facts=self.observe(node,adapter,family)
+                    if facts:self.nodes[fn]["flow"]=facts
                 annotation = field(node, 'return_type')
                 if annotation and (returned := typename(annotation)):
                     self.returns[fn] = path, scope, returned
@@ -310,9 +313,10 @@ class Graph:
                     edges=[dict(source=s, target=t, relation=r, confidence=c) for s,t,r,c in sorted(self.edges)])
 
 
-def build(files, adapters, nodes, edges, label, limit):
+def build(files, adapters, nodes, edges, label, limit, observe=None):
     from tree_sitter import Language, Parser
     graph = Graph(nodes, edges, label, limit)
+    graph.observe = observe
     parsers = {}
     for path in files:
         suffix = Path(path).suffix.lower()

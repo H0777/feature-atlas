@@ -2,7 +2,7 @@
 
 Trace a feature from a Markdown decision to the code that implements it. Start from a changed file to see which features to review and why.
 
-[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](skills/feature-atlas/SKILL.md) · [0.7.0 changes](docs/validation-0.7.0.md) · [Releases](https://github.com/H0777/feature-atlas/releases)
+[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](skills/feature-atlas/SKILL.md) · [0.8.0 changes](docs/validation-0.8.0.md) · [Releases](https://github.com/H0777/feature-atlas/releases)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">
@@ -26,7 +26,7 @@ Ask an agent, “Does confirming a booking deliver a notification?” The strong
 
 The [agent instructions](skills/feature-atlas/SKILL.md) ask models to cite the exact source and scope, distinguish inference from observed code, and state what remains unknown. Try removing the call in a private copy and repeating the analysis. A model relying on the feature name or an old map might repeat its earlier answer. A fresh analysis can show the missing link.
 
-[See the evidence checks and counterexamples](docs/grounded-answers.md). Use [guard and paired model scoring](docs/validation-0.7.0.md) to check explicit claims and measure answer quality separately from graph accuracy.
+[See the evidence checks and counterexamples](docs/grounded-answers.md). Use [draft auditing and paired model scoring](docs/validation-0.8.0.md) to check explicit claims and measure answer quality separately from graph accuracy.
 
 ## Try the map first
 
@@ -62,7 +62,7 @@ npx skills add H0777/feature-atlas --skill feature-atlas
 
 Try asking your agent, “If I edit `src/notices.py` in the booking example, which features should I retest? Separate direct links, calls and planned features.”
 
-**[0.7.0](docs/validation-0.7.0.md)** explains call paths, compares revisions and connects test evidence to design reviews. Try `feature-atlas benchmark` or generate an offline map with `--format interactive`.
+**[0.8.0](docs/validation-0.8.0.md)** adds optional bilingual draft checks, evidence-bound suggestions and a multi-arm answer benchmark. Try `audit --suggest` on [the booking example](docs/validation-0.8.0.md#try-it).
 
 The previous **0.5.0** release was tested on macOS and Linux with ARM64 and x86_64 processors, and on Windows Server 2025 with Ubuntu under WSL 2. See [platform and agent test coverage](docs/validation-0.5.0.md).
 
