@@ -6,22 +6,22 @@
 
 ## Verify the release
 
-Choose the archive for your platform from [Feature Atlas 0.5.0](https://github.com/H0777/feature-atlas/releases/tag/v0.5.0). Local development archives have no GitHub attestation. Verify the **unopened archive** with a trusted [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) before extracting it or running any bundled code. Use one command for your platform.
+Choose the archive for your platform for version 0.5.1 from [GitHub Releases](https://github.com/H0777/feature-atlas/releases). Local development archives have no GitHub attestation. Verify the **unopened archive** with a trusted [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) before extracting it or running any bundled code. Use one command for your platform.
 
 **macOS and Linux**
 
 ```sh
-gh attestation verify feature-atlas-0.5.0.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.5.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.5.1.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.5.1 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 ```
 
 **Windows PowerShell**
 
 ```powershell
-gh attestation verify feature-atlas-0.5.0-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.5.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.5.1-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.5.1 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 if ($LASTEXITCODE -ne 0) { throw 'Release verification failed' }
 ```
 
-Stop on any error. The attestation binds the archive digest to this repository, tag and build workflow. For a particular trusted commit, also pass `--source-digest` with its full Git SHA. To check the standalone instructions or checksum manifest, substitute `feature-atlas-skill-0.5.0.zip` or `SHA256SUMS` for the archive name. A checksum from the same unverified source alone cannot establish origin.
+Stop on any error. The attestation binds the archive digest to this repository, tag and build workflow. For a particular trusted commit, also pass `--source-digest` with its full Git SHA. To check the standalone instructions or checksum manifest, substitute `feature-atlas-skill-0.5.1.zip` or `SHA256SUMS` for the archive name. A checksum from the same unverified source alone cannot establish origin.
 
 Extract into a new user-owned directory. Keep the launcher outside the inspected project. The `doctor` command checks the runtime after setup. It cannot detect every change to an installed copy. If in doubt, start from a freshly verified archive. For offline transfer, verify on a connected trusted machine and compare SHA-256 hashes after copying.
 
@@ -53,7 +53,7 @@ On Windows, select a distribution reported by `wsl.exe --list --verbose`. Omit `
 py -3 -IB .\feature-atlas\run.py --distro Ubuntu install --check
 py -3 -IB .\feature-atlas\run.py --distro Ubuntu install
 py -3 -IB .\feature-atlas\run.py --distro Ubuntu doctor
-py -3 -IB .\feature-atlas\run.py --distro Ubuntu trace --root '.\examples\booking' --scope src --feature confirm-booking
+py -3 -IB .\feature-atlas\run.py --distro Ubuntu trace --root '.\examples\booking' --scope src --analyzer auto --feature confirm-booking
 ```
 
 The installer (`feature-atlas/install.py`) selects the architecture, checks confinement and creates or validates a private venv. It runs a synthetic booking trace before reporting success. Add `--wheelhouse DIR` after `install` to use local wheels for the engine platform without network access. Otherwise it downloads pinned wheels from PyPI. On macOS or Linux, `install --register` links the command into `~/.local/bin` and the three skill files into `~/.agents/skills/feature-atlas`. It refuses collisions. Ensure the directory is on PATH. Windows users can point their harness at the trusted bridge described in the [Windows guide](windows/README.md). Skill discovery and permission to run a local command depend on the harness.
@@ -76,13 +76,13 @@ For this route, install the engine from the full checkout without `--register` a
 
 ```sh
 "$ATLAS" check  --root "$DEMO"
-"$ATLAS" trace  --root "$DEMO" --feature confirm-booking --scope src --mermaid
-"$ATLAS" impact --root "$DEMO" --file src/notices.py --scope src
-"$ATLAS" search --root "$DEMO" --query 'تأكيد' --scope src
-"$ATLAS" trace  --root "$DEMO" --feature confirm-booking --scope src --bindings feature-atlas-symbols.json --format html
+"$ATLAS" trace  --root "$DEMO" --feature confirm-booking --scope src --analyzer auto --mermaid
+"$ATLAS" impact --root "$DEMO" --file src/notices.py --scope src --analyzer auto
+"$ATLAS" search --root "$DEMO" --query 'تأكيد' --scope src --analyzer auto
+"$ATLAS" trace  --root "$DEMO" --feature confirm-booking --scope src --analyzer auto --bindings feature-atlas-symbols.json --format html
 ```
 
-`check` reports project `atlas-demo`, revision `3`. The trace includes the call from `src/booking.py:3` to `src/notices.py:1`. For a change to `src/notices.py`, the three relevant `impact` fields are:
+`check` reports project `atlas-demo`, revision `3`. The trace connects `confirm_booking()` (defined at `src/booking.py:3`, call at line 4) to `send_notice()` at `src/notices.py:1`. For a change to `src/notices.py`, the three relevant `impact` fields are:
 
 ```json
 {"direct_features":["notice-delivery"],"one_hop_features":["confirm-booking"],"product_dependents":["reminder-plan"]}
@@ -92,12 +92,14 @@ These commands do not change the example. `reminder-plan` stays `planned`; `acce
 
 ## Review and recovery
 
-Feature Atlas 0.5.0 includes a [discoverable skill](../skills/feature-atlas/SKILL.md). Install its `SKILL.md`, `LICENSE` and `references/usage-ar.md` together, and point the trusted user-local launcher at a separate tool checkout with its own virtual environment. Run `"$ATLAS" --version` and `"$ATLAS" doctor`. Doctor checks the host, worker confinement in a child process, pins, local skill version and optional Dart availability. It exits nonzero for a failed core check. It never inspects the target project.
+With `--analyzer auto`, Python labels this call `INFERRED`. Without that option Graphify can report `EXTRACTED`. The labels reflect how a backend obtained a link. Neither proves runtime execution. `graph.call_confidence` counts calls across the indexed scope. Passing `--bindings feature-atlas-targets.json` to `impact` makes both features direct because that example explicitly binds both to the sender.
+
+Feature Atlas 0.5.1 includes a [discoverable skill](../skills/feature-atlas/SKILL.md). Install its `SKILL.md`, `LICENSE` and `references/usage-ar.md` together, and point the trusted user-local launcher at a separate tool checkout with its own virtual environment. Run `"$ATLAS" --version` and `"$ATLAS" doctor`. Doctor checks the host, worker confinement in a child process, pins, local skill version and optional Dart availability. It exits nonzero for a failed core check. It never inspects the target project.
 
 ```sh
-"$ATLAS" health --root "$DEMO" --scope src --bindings feature-atlas-targets.json
-"$ATLAS" trace --root "$DEMO" --scope src --feature confirm-booking --bindings feature-atlas-targets.json --mermaid
-"$ATLAS" impact --root "$DEMO" --scope src --file src/notices.py --depth 3
+"$ATLAS" health --root "$DEMO" --scope src --analyzer auto --bindings feature-atlas-targets.json
+"$ATLAS" trace --root "$DEMO" --scope src --analyzer auto --feature confirm-booking --bindings feature-atlas-targets.json --mermaid
+"$ATLAS" impact --root "$DEMO" --scope src --analyzer auto --file src/notices.py --depth 3
 ```
 
 The [version 2 example](../examples/booking/feature-atlas-targets.json) intentionally binds confirmation to **both** functions. Pass that file only when this interpretation is intended. Repeat `{"feature":"id","file":"src/a.py"}` or include `label`, `kind` and `line` together for an exact target. The primary map path is included automatically when no binding names it. One sidecar supports up to 500 rows and 64 KiB. Version 1 keeps its single-symbol primary-file contract. A moved line produces a suggestion, never an automatic match. In exact impact mode, stale features stay in a separate candidate list and their imported tests remain visible.
@@ -129,7 +131,7 @@ The original map records a source **file**. For an exact symbol, add a separate,
 
 `--test-results relative/report.json` is optional for `trace`, `impact` and `health` with an approved code scope. The report is **imported, not executed or certified**; its `scope_fingerprint` and `checkout_id` must equal the values from a fresh `index --scope ...` for that checkout. The schema is `{"version":1,"scope_fingerprint":"<64 hex>","checkout_id":"<64 hex>","runs":[{"feature":"confirm-booking","test":"test_confirmation","status":"passed","file":"src/test_booking.py"}]}`. Replace both placeholders with exact values, supply a single-link regular JSON file, and keep test names free of secrets. `passed`, `failed`, and `skipped` are reported separately, including zero results; for `impact --diff`, report counts consider all eligible changed files even when `--limit` hides some entries. **`--limit` bounds impact displays, not `test_evidence.features`: all related imported test runs (up to the report's 500-run cap) remain visible so failures are not hidden.** In exact-symbol queries, unbound file/neighbor candidates are related with their uncertainty retained, not treated as exact bindings. No status changes `acceptance_proven: false`. The test file name is a reported reference, not proof that Atlas opened or ran it.
 
-JSON is the default stdout format. Add `--format html` to `trace`, `health` or `impact` for a local, escaped, script-free HTML view on stdout; write it only to an owner-approved destination if needed. The [validation workflow](../.github/workflows/validation.yml) uses synthetic projects on both architectures of macOS and Linux and exercises the Windows ZIP through WSL 2. See [test coverage](../docs/validation-0.5.0.md) for the harness checks.
+JSON is the default stdout format. Add `--format html` to `trace`, `health` or `impact` for a local, escaped, script-free HTML view on stdout; write it only to an owner-approved destination if needed. The [validation workflow](../.github/workflows/validation.yml) uses synthetic projects on both architectures of macOS and Linux and exercises the Windows ZIP through WSL 2. See the [0.5.1 changes and validation plan](../docs/validation-0.5.1.md).
 
 ## Use a different project
 

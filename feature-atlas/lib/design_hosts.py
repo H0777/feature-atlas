@@ -90,6 +90,9 @@ def run_pending(doc, harness, transport, *, roles, retries=0):
     validate(current, current['project'], ROLES)
     state = status(current)
     references(roles, state['pending'])
+    # A callback must not expand the caller's authorization by mutating the
+    # input list after dispatch has started.
+    roles = tuple(roles)
     need(harness in HOSTS and type(retries) is int and 0 <= retries <= 1, 'unknown host or invalid retry limit')
     attempts = {}
     used = {v['session'] for v in current['reports'].values()}
@@ -99,10 +102,14 @@ def run_pending(doc, harness, transport, *, roles, retries=0):
             attempts[role] = attempt
             try:
                 receipt = transport(handoff(deepcopy(task), harness)['dispatch'])
-                exact(receipt, ('session', 'fresh', 'response'))
-                session = plain(receipt['session'],128)
-                need(receipt['fresh'] is True and session not in used, 'missing fresh session')
+                # Even a malformed or unsuccessful receipt can identify a
+                # session that has already seen a task. Never reuse it on retry.
+                need(isinstance(receipt, dict), 'expected session receipt')
+                session = plain(receipt.get('session'),128)
+                need(session not in used, 'reused review session')
                 used.add(session)
+                exact(receipt, ('session', 'fresh', 'response'))
+                need(receipt['fresh'] is True, 'missing fresh session')
                 check_response(task,receipt['response'])
                 candidate = record(current,deepcopy(receipt['response']),session,harness)
                 validate(candidate,current['project'],ROLES)

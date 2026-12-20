@@ -5,6 +5,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import release
 
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -13,6 +16,27 @@ DEMO = REPO / 'examples' / 'booking'
 
 
 class DistributionTests(unittest.TestCase):
+    def test_doctor_requires_version_name_and_license_in_the_header(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            skill = root / 'skills/feature-atlas'
+            skill.mkdir(parents=True)
+            for license_path in (root / 'LICENSE', skill / 'LICENSE'):
+                license_path.write_text('MIT License')
+            invalid = (
+                f'---\nmetadata:\n  version: "{release.VERSION}"\n---\nname: feature-atlas\nlicense: MIT\n',
+                f'---\nname: feature-atlas\nlicense: MIT\nversion: "{release.VERSION}"\n---\n',
+                f'---\nname: feature-atlas\nlicense: MIT\nmetadata:\n  version: "{release.VERSION}"\n  version: "1.2.3"\n---\n',
+                f'---\nname: feature-atlas\nlicense: MIT\nmetadata:\n  version: "{release.VERSION}-rc1"\n---\n',
+            )
+            for body in invalid:
+                (skill / 'SKILL.md').write_text(body)
+                with self.subTest(body=body), patch('host_runtime.probe', return_value=(True, 'ok')):
+                    state = release.doctor(root / 'feature-atlas')
+                    self.assertFalse(state['checks']['skill_matches'])
+                    if body == invalid[0]:
+                        self.assertFalse(state['checks']['license'])
+
     def test_optional_runner_template_checks_its_host_architecture(self):
         template=(PACKAGE/'ci/manual-validation.yml').read_text()
         for runner, arch, target in [('macos-15','arm64','macos-arm64'),

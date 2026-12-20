@@ -21,6 +21,7 @@ class Graph:
         self.nodes, self.edges, self.counts = {}, set(), Counter()
         self.warnings = {SCOPE}
         self.files, self.syntax, self.namespace, self.family = {}, {}, {}, {}
+        self.enclosing = {}
         self.symbols, self.aliases, self.bindings = defaultdict(set), defaultdict(set), defaultdict(set)
         self.parents, self.methods = defaultdict(set), defaultdict(set)
         self.imports, self.bases, self.calls, self.pending = [], [], [], []
@@ -56,14 +57,24 @@ class Graph:
             self.warnings.add(PARTIAL)
         self.syntax[path], self.family[path], self.namespace[path] = adapter, family, ''
         unit = self.files[path] = self.add(path, 'file', Path(path).name, 1)
-        stack = [(root, '', unit)]
+        # A method belongs to its class structurally, but its parameters,
+        # nested functions and local imports belong to its own lexical scope.
+        stack = [(root, '', unit, unit)]
         while stack:
-            node, owner, src = stack.pop()
+            node, owner, src, scope = stack.pop()
+            if node.type in adapter.local_scopes:
+                if len(self.enclosing) >= self.max_nodes:
+                    raise self.limit()
+                # Keep the enclosing callable as the source of edges but
+                # restrict callback parameters to the callback itself.
+                local = path, node.start_byte, node.end_byte
+                self.enclosing[local] = scope
+                scope = local
             if package := adapter.namespace(node):
                 self.namespace[path] = package
             for module, symbol, alias in adapter.imports(node):
                 if module:
-                    self.imports.append((path, module, symbol, alias))
+                    self.imports.append((path, scope, module, symbol, alias))
             if target := adapter.owner(node):
                 owner = target
             is_type = node.type in adapter.types
@@ -73,58 +84,75 @@ class Graph:
                     owner = name
                     obj = self.add(path, 'type', name, node.start_point.row + 1)
                     self.edge(src, obj, 'contains', 'EXTRACTED')
-                    self.symbols[path, name].add(obj)
+                    self.symbols[scope, name].add(obj)
                     if node.type in ('protocol_declaration', 'interface_declaration', 'trait_item'):
                         self.interfaces.add(obj)
                     src = obj
             if is_type or target:
                 for relation, base in adapter.bases(node):
                     if owner and base:
-                        self.bases.append((path, owner, relation, base))
+                        self.bases.append((path, scope, owner, relation, base))
             if name := adapter.function(node):
-                kind = 'method' if owner else 'callable'
+                kind = 'method' if owner and self.nodes[src]['kind'] in ('type', 'file') else 'callable'
                 fn = self.add(path, kind, name, node.start_point.row + 1, owner)
                 self.arities[fn] = adapter.arity(node)
-                if owner:
-                    self.pending.append((path, owner, name, fn))
+                if kind == 'method':
+                    self.pending.append((path, scope, owner, name, fn))
                 else:
-                    self.symbols[path, name].add(fn)
+                    self.symbols[scope, name].add(fn)
                     self.edge(src, fn, 'contains', 'EXTRACTED')
                 if adapter.is_default(node):
-                    self.symbols[path, 'default'].add(fn)
-                src = fn
+                    self.symbols[scope, 'default'].add(fn)
+                self.enclosing[fn] = scope
+                src = scope = fn
             elif is_type and adapter.is_default(node):
-                self.symbols[path, 'default'].add(src)
+                self.symbols[scope, 'default'].add(src)
             elif binding := adapter.binding(node):
                 var, kind = binding
                 if var:
                     if owner and var.startswith(('self.', 'this.')):
                         self.bindings[(path, owner), var.split('.', 1)[1]].add(kind)
                     else:
-                        self.bindings[src, var].add(kind)
+                        binding_scope = src if scope in self.nodes else scope
+                        self.bindings[binding_scope, var].add(kind)
             if call := adapter.call(node):
                 obj, name, new = call
                 if name:
-                    self.calls.append((path, src, owner, obj, name, new, adapter.arity(node)))
+                    self.calls.append((path, scope, src, owner, obj, name, new, adapter.arity(node)))
             if len(self.calls) + len(self.imports) + len(self.bindings) + len(self.bases) > self.max_edges * 2:
                 raise self.limit()
-            stack.extend((c, owner, src) for c in reversed(node.named_children))
+            stack.extend((c, owner, src, scope) for c in reversed(node.named_children))
 
     def by_stem(self, path, *candidates):
         found = self.unique({f for stem in candidates for f in self.stems.get((self.family[path], stem), ())})
         return (found,) if found else ()
 
-    def lookup(self, path, name):
+    def frame(self, scope, name):
+        """Find the innermost declaration, including an unresolved local binding."""
+        for _ in range(64):
+            key = scope, name
+            if (scope not in self.enclosing or key in self.symbols
+                    or key in self.aliases or key in self.bindings):
+                return scope
+            scope = self.enclosing[scope]
+        self.warnings.add(AMBIGUOUS)
+
+    def lookup(self, path, scope, name):
         if not name or '?' in name:
             return None
-        direct = self.symbols.get((path, name))
+        prefix, dot, tail = name.rpartition('.')
+        local = prefix if dot else name
+        frame = self.frame(scope, local)
+        if not frame or (frame, local) in self.bindings:
+            return None
+        direct = self.symbols.get((frame, name))
         if direct:
             return self.unique(direct)
-        prefix, dot, tail = name.rpartition('.')
-        aliases = self.aliases.get((path, prefix if dot else name))
-        if aliases:
-            return self.unique({uid for f, original in aliases
-                                for uid in self.symbols.get((f, tail if dot else original), ())})
+        aliases = self.aliases.get((frame, local))
+        if aliases is not None:
+            # Only namespace imports expose the module's other symbols.
+            return self.unique({uid for unit, original in aliases if not dot or not original
+                                for uid in self.symbols.get((unit, tail if dot else original), ())})
         return self.unique(self.shared.get((self.group(path), name), ()))
 
     def group(self, path):
@@ -154,55 +182,73 @@ class Graph:
             self.groups[family].add(path)
             self.stems[family, posixpath.splitext(path)[0]].add(path)
             self.packages[family, self.namespace[path]].add(path)
-        for (path, name), ids in self.symbols.items():
+        for (scope, name), ids in self.symbols.items():
+            if scope in self.enclosing:
+                continue
+            path = self.nodes[scope]['file']
             if self.syntax[path].package:
                 self.shared[self.group(path), name].update(ids)
         @lru_cache(maxsize=4096)
         def modules(path, module):
             return tuple(self.syntax[path].resolve(self, path, module))
 
-        for path, module, symbol, alias in self.imports:
-            for found in modules(path, module):
-                if self.syntax[path].filter_import_symbols and (found, symbol) not in self.symbols:
+        for path, scope, module, symbol, alias in self.imports:
+            syntax = self.syntax[path]
+            matches = modules(path, module)
+            if symbol and (submodule := syntax.submodule(module, symbol, matches)):
+                if not any((self.files[f], symbol) in self.symbols for f in matches):
+                    nested = modules(path, submodule)
+                    if nested:
+                        matches, symbol = nested, ''
+            if alias:
+                # An unresolved local import must still shadow outer names.
+                targets = self.aliases[scope, alias]
+            for found in matches:
+                unit = self.files[found]
+                if syntax.filter_import_symbols and (unit, symbol) not in self.symbols:
                     continue
-                self.edge(self.files[path], self.files[found], 'imports', 'EXTRACTED')
+                self.edge(self.files[path], unit, 'imports', 'EXTRACTED')
                 if alias:
-                    self.aliases[path, alias].add((found, symbol))
+                    targets.add((unit, symbol))
         lookup = lru_cache(maxsize=32768)(self.lookup)
-        for path, owner, name, fn in self.pending:
-            cls = lookup(path, owner)
+        for path, scope, owner, name, fn in self.pending:
+            cls = lookup(path, scope, owner)
             if cls:
                 self.methods[cls, name].add(fn)
             self.edge(cls or self.files[path], fn, 'contains', 'EXTRACTED')
-        for path, owner, relation, base in self.bases:
-            cls, parent = lookup(path, owner), lookup(path, base)
+        for path, scope, owner, relation, base in self.bases:
+            cls, parent = lookup(path, scope, owner), lookup(path, scope, base)
             if cls and parent:
                 self.parents[cls].add(parent)
                 if parent in self.interfaces and cls not in self.interfaces:
                     relation = 'implements'
                 self.edge(cls, parent, relation)
         method = lru_cache(maxsize=32768)(self.method)
-        for path, src, owner, obj, name, new, arity in self.calls:
-            cls = lookup(path, owner)
+        for path, scope, src, owner, obj, name, new, arity in self.calls:
+            cls = lookup(path, scope, owner)
             dst = None
             if obj:
                 if obj in ('this', 'self', 'cls', 'super', 'Self'):
                     dst = method(cls, name, arity, obj == 'super')
                 else:
-                    attr = obj.split('.', 1)[1] if obj.startswith(('self.', 'this.')) else obj
-                    vals = (self.bindings.get((src, obj)) or self.bindings.get((cls, attr))
-                            or self.bindings.get(((path, owner), attr))
-                            or self.bindings.get((self.files[path], obj)))
+                    explicit = obj.startswith(('self.', 'this.'))
+                    attr = obj.split('.', 1)[1] if explicit else obj
+                    frame = self.frame(scope, obj)
+                    vals = self.bindings.get((frame, obj))
+                    if explicit or (self.syntax[path].implicit_self and frame == self.files[path]):
+                        vals = (self.bindings.get((cls, attr)) or
+                                self.bindings.get(((path, owner), attr)) or vals)
                     if vals:
                         obj = self.unique(vals) or '?'
                     if obj and obj != '?':
-                        dst = method(lookup(path, obj), name, arity)
+                        dst = method(lookup(path, scope, obj), name, arity)
                         if not vals:
-                            dst = dst or lookup(path, obj + '.' + name)
+                            dst = dst or lookup(path, scope, obj + '.' + name)
             else:
-                if cls and self.syntax[path].implicit_self and not new:
+                if (cls and self.syntax[path].implicit_self and not new
+                        and self.frame(scope, name) == self.files[path]):
                     dst = method(cls, name, arity)
-                dst = dst or lookup(path, name)
+                dst = dst or lookup(path, scope, name)
             if dst:
                 is_type = self.nodes[dst]['kind'] == 'type'
                 if is_type or not new:

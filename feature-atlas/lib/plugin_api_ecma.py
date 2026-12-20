@@ -4,6 +4,7 @@ from plugin_api import Syntax, child, children, field, first, ident, text
 
 class Ecma(Syntax):
     types = ('class_declaration', 'abstract_class_declaration', 'interface_declaration')
+    local_scopes = ('arrow_function', 'function_expression', 'function_type', 'constructor_type')
     functions = ('function_declaration', 'generator_function_declaration', 'method_definition',
                  'method_signature', 'abstract_method_signature')
     constructors = {'new_expression': 'constructor'}
@@ -63,6 +64,11 @@ class Ecma(Syntax):
         return index.by_stem(path, target, target + '/index')
 
     def binding(self, node):
+        if node.type == 'identifier' and (node.parent.type == 'formal_parameters'
+                or (node.parent.type == 'arrow_function' and node == field(node.parent, 'parameter'))):
+            return ident(node), '?'
+        if node.type == 'assignment_pattern' and node.parent.type == 'formal_parameters':
+            return ident(field(node, 'left')), '?'
         if node.type == 'variable_declarator' and ident(field(field(node, 'value'), 'function')) == 'require':
             return None  # handled as a module import
         if node.type == 'assignment_expression':

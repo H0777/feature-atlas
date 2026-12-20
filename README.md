@@ -2,7 +2,7 @@
 
 Trace a feature from a Markdown decision to the code that implements it. Start from a changed file to see which features to review and why.
 
-[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](skills/feature-atlas/SKILL.md) · [Release 0.5.0](https://github.com/H0777/feature-atlas/releases/tag/v0.5.0)
+[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](skills/feature-atlas/SKILL.md) · [0.5.1 changes](docs/validation-0.5.1.md) · [Releases](https://github.com/H0777/feature-atlas/releases)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">
@@ -52,7 +52,9 @@ npx skills add H0777/feature-atlas --skill feature-atlas
 
 Try asking your agent, “If I edit `src/notices.py` in the booking example, which features should I retest? Separate direct links, calls and planned features.”
 
-**Release 0.5.0** has been tested on macOS and Linux with ARM64 and x86_64 processors, and on Windows Server 2025 with Ubuntu under WSL 2. See [platform and agent test coverage](docs/validation-0.5.0.md).
+**[0.5.1](docs/validation-0.5.1.md)** improves call resolution, checks Git inputs for changes during analysis and preserves test results with the same name in different files.
+
+The previous **0.5.0** release was tested on macOS and Linux with ARM64 and x86_64 processors, and on Windows Server 2025 with Ubuntu under WSL 2. See [platform and agent test coverage](docs/validation-0.5.0.md).
 
 ## Trace a feature into code, or start from a file
 
@@ -62,9 +64,9 @@ After setup run these commands from the repository root in a POSIX shell.
 ATLAS=./feature-atlas/bin/feature-atlas
 DEMO=examples/booking
 
-"$ATLAS" trace --root "$DEMO" --feature confirm-booking --scope src \
+"$ATLAS" trace --root "$DEMO" --feature confirm-booking --scope src --analyzer auto \
   --bindings feature-atlas-symbols.json
-"$ATLAS" impact --root "$DEMO" --file src/notices.py --scope src
+"$ATLAS" impact --root "$DEMO" --file src/notices.py --scope src --analyzer auto
 ```
 
 `--scope src` limits code analysis to the example's `src` directory. Atlas reads those files without running them.
@@ -77,14 +79,14 @@ DEMO=examples/booking
 `trace` and `impact` print JSON to standard output (`stdout`) by default. Add `--format html` to print a script-free HTML page instead. For the **file impact** above, in the same shell:
 
 ```sh
-"$ATLAS" impact --root "$DEMO" --file src/notices.py --scope src --format html
+"$ATLAS" impact --root "$DEMO" --file src/notices.py --scope src --analyzer auto --format html
 ```
 
 Append `> impact.html` only if you intend to create or overwrite that file. The preview below shows the **feature trace** instead: add `--format html` to the `trace` command above to see it.
 
 ![Feature Atlas trace for confirm-booking, showing src/booking.py, its link to notice-delivery and the incoming reminder-plan link](docs/report-preview.png)
 
-### Optional design reviews in 0.5.0
+### Optional design reviews
 
 Start with `feature-atlas design catalog`. [Try the booking walkthrough](feature-atlas/references/design.md) to draft a specification, compare an independent review with the original requirements and check expected calls against the current graph. Existing queries remain independent. Review tasks require a host with fresh sessions.
 
@@ -96,7 +98,7 @@ Try `"$ATLAS" trace --root "$DEMO" --scope src --feature confirm-booking --analy
 
 Release archives now have signed build provenance. A separate process removes temporary source copies if indexing stops unexpectedly. After a power loss, use [cleanup](feature-atlas/README.md#recover-interrupted-indexing) to recover abandoned stages.
 
-Use `"$ATLAS" doctor` to check the installation. Run `"$ATLAS" health --root "$DEMO" --scope src --bindings feature-atlas-targets.json` to inspect multiple targets per feature. See the [skill](skills/feature-atlas/SKILL.md) and [review guide](feature-atlas/README.md#review-and-recovery) for change paths, test planning, snapshots, moved-file repair and the optional [Dart analyzer](feature-atlas/dart/README.md).
+Use `"$ATLAS" doctor` to check the installation. Run `"$ATLAS" health --root "$DEMO" --scope src --analyzer auto --bindings feature-atlas-targets.json` to inspect multiple targets per feature. See the [skill](skills/feature-atlas/SKILL.md) and [review guide](feature-atlas/README.md#review-and-recovery) for change paths, test planning, snapshots, moved-file repair and the optional [Dart analyzer](feature-atlas/dart/README.md).
 
 ### Other review tasks
 

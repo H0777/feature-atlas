@@ -2,6 +2,7 @@
 import argparse
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
@@ -44,6 +45,39 @@ class BootstrapTests(unittest.TestCase):
             lock.write_text(text)
             with self.assertRaises(ValueError):
                 install.verify_lock(lock, {'tool': '1'})
+
+    @unittest.skipIf(os.name == 'nt', 'POSIX venv only')
+    def test_reuse_requires_one_isolated_venv_setting(self):
+        self.prefix.mkdir(mode=0o700)
+        (self.prefix / 'bin').mkdir(mode=0o700)
+        (self.prefix / 'bin/python').symlink_to(sys.executable)
+        config = self.prefix / 'pyvenv.cfg'
+        config.write_text('include-system-site-packages = false\n')
+        config.chmod(0o600)
+        self.assertTrue(install.existing_venv(self.prefix))
+        config.chmod(0o620)
+        with self.assertRaises(ValueError):
+            install.existing_venv(self.prefix)
+        config.chmod(0o600)
+        config.write_text('include-system-site-packages = false\ninclude-system-site-packages = true\n')
+        with self.assertRaises(ValueError):
+            install.existing_venv(self.prefix)
+
+    @unittest.skipUnless(sys.platform in ('linux', 'darwin') and sys.version_info[:2] == (3, 14),
+                         'Native preflight requires CPython 3.14')
+    def test_preflight_rejects_drift_before_provisioning(self):
+        skill = self.home / 'skill'
+        shutil.copytree(install.SKILL, skill)
+        with patch.object(install, 'SKILL', skill), patch.object(host_runtime, 'probe', return_value=(True, 'ok')):
+            for name in install.SKILL_FILES:
+                path = skill / name
+                original = path.read_bytes()
+                with self.subTest(asset=name):
+                    path.write_bytes(b'out of date')
+                    with self.assertRaises(ValueError):
+                        install.preflight(self.prefix, None)
+                path.write_bytes(original)
+        self.assertFalse(self.prefix.exists())
 
     @unittest.skipIf(os.name == 'nt', 'Registration belongs to POSIX systems')
     def test_register_is_explicit_and_idempotent(self):

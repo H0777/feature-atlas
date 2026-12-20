@@ -53,9 +53,15 @@ def test_plan(query, related, report, limit):
                   else 'rerun_reported' if runs else 'inspect_linked_tests' if candidates else 'design_regression_test')
         severity = {'failed':0, 'skipped':1, 'passed':2}
         ranked = sorted(runs, key=lambda r:(severity[r['status']],r['test'],r['file']))
+        # Labels may repeat in different files. Keep the worst run for each
+        # file and label pair, including on the first page of a limited report.
+        cases = {}
+        for run in ranked:
+            cases.setdefault((run['file'],run['test']), run)
         names = list(dict.fromkeys(r['test'] for r in ranked))
         tasks.append(dict(feature=fid, status=row['status'], action=reason, reported_tests=names[:limit],
-                          reported_test_count=len(names), linked_test_files=candidates[:limit],
+                          reported_cases=list(cases.values())[:limit],
+                          reported_test_count=len(cases), linked_test_files=candidates[:limit],
                           linked_test_file_count=len(candidates)))
     order = ['rerun_failed','review_skipped','design_regression_test','inspect_linked_tests','rerun_reported']
     tasks.sort(key=lambda t:(order.index(t['action']),t['feature']))
@@ -147,9 +153,9 @@ def snapshot(model, meta, scopes, map_path, bindings, states, report_supplied):
 def compare(fd, path, now, limit):
     old = read_sidecar(fd, path, MAX_SNAPSHOT)
     if (not isinstance(old,dict) or set(old)!=set(now) or old['schema']!=now['schema']
-        or old['identity']!=now['identity'] or type(old['revision']) is not int
+        or old['identity']!=now['identity'] or type(old['revision']) is not int or old['revision']<0
         or type(old['report_supplied']) is not bool or not isinstance(old['features'],dict)
-        or not re.fullmatch('[a-f0-9]{64}',str(old['fingerprint']))):
+        or not isinstance(old['fingerprint'],str) or not re.fullmatch('[a-f0-9]{64}',old['fingerprint'])):
         raise ValueError('baseline must match checkout, map, engine, scopes and bindings selection')
     before, after = old['features'], now['features']
     for fid,obj in before.items():

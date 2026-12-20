@@ -27,6 +27,13 @@ class SymbolBindingTests(unittest.TestCase):
         doc = dict(version=1, bindings=[{**self.row, **overrides}])
         (self.root / 'bindings.json').write_text(json.dumps(doc))
 
+    def test_only_root_json_files_can_be_selected(self):
+        self.put()
+        for name in ('notes.txt','without_suffix','settings.py'):
+            (self.root/name).write_bytes((self.root/'bindings.json').read_bytes())
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.load(name)
+
     def test_exact_explicit_binding(self):
         self.put()
         self.assertEqual(self.load(), {'booking': self.row})

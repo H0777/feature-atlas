@@ -27,6 +27,17 @@ class GitChangeTests(unittest.TestCase):
         p = subprocess.run(['git', '-C', str(self.root), *args], capture_output=True, text=True, check=True)
         return p.stdout
 
+    def test_graph_is_bound_to_verified_blob_bytes(self):
+        with self.assertRaisesRegex(ValueError,'indexed source'):
+            git_changes.verify_checkout(self.root,self.base,['src'],{'.py'},
+                                        engine='test-v1', fingerprint='0'*64)
+
+    def test_bounded_git_output(self):
+        from unittest.mock import patch
+        with patch.object(git_changes,'_MAX_OUTPUT',8):
+            with self.assertRaisesRegex(ValueError,'safety limit'):
+                git_changes._git(self.root,'rev-parse','HEAD')
+
     def test_modified_added_deleted_rename_and_ignored_scope(self):
         (self.root / 'src/book.py').write_text('def booking():\n    return 2\n')
         (self.root / 'src/new.py').write_text('def added(): pass\n')

@@ -47,10 +47,41 @@ def scoped(value):
     need(absolute.resolve()==absolute,'symlinks are not supported')
     return absolute
 
-def raw(p):
-    if not p.exists():return None
-    need(p.is_file() and p.stat().st_size < 16*1024*1024,'map is not a regular bounded file')
-    return p.read_bytes()
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        need(key not in result, 'duplicate JSON field')
+        result[key] = value
+    return result
+
+def signature(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+def same_entry(path, expected):
+    try:
+        current = path.lstat()
+    except FileNotFoundError:
+        return False
+    return signature(current) == signature(expected)
+
+def read_version(path):
+    try:
+        named = path.lstat()
+    except FileNotFoundError:
+        return None, None
+    need(stat.S_ISREG(named.st_mode) and named.st_nlink == 1 and named.st_size < 16*1024*1024,
+         'map must be a bounded regular file with a single link')
+    flags = os.O_RDONLY | getattr(os,'O_NOFOLLOW',0) | getattr(os,'O_NONBLOCK',0) | getattr(os,'O_BINARY',0)
+    with os.fdopen(os.open(path,flags),'rb') as stream:
+        need(signature(named) == signature(os.fstat(stream.fileno())), 'map changed before reading')
+        data = stream.read(named.st_size + 1)
+        need(len(data) == named.st_size and signature(named) == signature(os.fstat(stream.fileno()))
+             and same_entry(path,named), 'map changed during read')
+    return data, named
+
+def raw(path):
+    return read_version(path)[0]
 
 def digest(b):return hashlib.sha256(b).hexdigest() if b is not None else 'missing'
 
@@ -82,10 +113,10 @@ def validate(row,store,anchors,live=True):
     return dict(row,links=sorted(ls))
 
 def replay(doc,anchors, *, missing=None):
-    need(isinstance(doc,dict) and set(doc)=={'schema','project','history'} and doc['schema']==1 and isinstance(doc['history'],list),'unknown map schema')
+    need(isinstance(doc,dict) and set(doc)=={'schema','project','history'} and type(doc['schema']) is int and doc['schema']==1 and isinstance(doc['history'],list),'unknown map schema')
     store={}; bound={}
     for index,event in enumerate(doc['history'],1):
-        need(isinstance(event,dict) and set(event)=={'rev','utc','record','anchors'} and event['rev']==index and isinstance(event['utc'],str),'invalid history')
+        need(isinstance(event,dict) and set(event)=={'rev','utc','record','anchors'} and type(event['rev']) is int and event['rev']==index and isinstance(event['utc'],str),'invalid history')
         row=event['record'];snap=event['anchors'];need(isinstance(snap,dict) and isinstance(row,dict) and isinstance(row.get('links'),list),'invalid history record')
         need(set(snap)=={x for x in row['links'] if isinstance(x,str) and x.startswith('@')} and all(isinstance(v,str) for v in snap.values()),'anchor snapshot mismatch')
         normalized=validate(row,store,snap,False);need(normalized==row,'noncanonical link order')
@@ -126,26 +157,84 @@ def inspect(b,project, *, missing=None):
     text=b.decode('utf-8') if b is not None else ''; pre,old,post=split(text); anchors=baseline((pre+post).replace('\r\n','\n'));anchors['@project']=project
     doc={'schema':1,'project':project,'history':[]};store={}
     if old is not None:
-        old=old.replace('\r\n','\n');hit=re.search(r'\n```json\n(.*?)\n```\n',old,re.S);need(hit,'missing feature history');doc=json.loads(hit[1]);need(isinstance(doc,dict) and doc.get('project')==project,'project mismatch');store=replay(doc,anchors,missing=missing);need(old==block(doc,store,anchors),'generated map drift; reconcile instead of overwriting')
+        old=old.replace('\r\n','\n');hit=re.search(r'\n```json\n(.*?)\n```\n',old,re.S);need(hit,'missing feature history');doc=json.loads(hit[1],object_pairs_hook=unique_fields);need(isinstance(doc,dict) and doc.get('project')==project,'project mismatch');store=replay(doc,anchors,missing=missing);need(old==block(doc,store,anchors),'generated map drift; reconcile instead of overwriting')
     return pre,old,post,anchors,doc,store
 
 @contextmanager
 def guard(path):
-    lock=path.with_name(path.name+'.living-map.lock');fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+    lock = path.with_name(path.name+'.living-map.lock')
+    fd = os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+    owner = os.fstat(fd)
+    def verify():
+        need(same_entry(lock,owner),'writer lock changed')
     try:
-        with os.fdopen(fd,'w') as f:f.write(str(os.getpid()))
-        yield
-    finally:lock.unlink()
+        data = str(os.getpid()).encode('ascii')
+        need(os.write(fd,data) == len(data),'incomplete lock')
+        os.fsync(fd)
+        named = lock.lstat()
+        need(os.path.samestat(named, owner) and named.st_nlink == 1, 'writer lock changed')
+        owner = named
+        verify()
+        yield verify
+        verify()
+    finally:
+        # Keep the old inode pinned during comparison. Windows requires a
+        # closed handle before unlink and updates the write time at close.
+        try:
+            owned = same_entry(lock,owner)
+        finally:
+            os.close(fd)
+        if owned:
+            try:
+                current = lock.lstat()
+                if os.path.samestat(current,owner) and current.st_nlink == 1:
+                    lock.unlink()
+            except FileNotFoundError:
+                pass
+
+def publish(path, before, original, data, verify_lock):
+    fd, name = tempfile.mkstemp(dir=path.parent,prefix='.living-map-')
+    tmp = Path(name)
+    staged = os.fstat(fd)
+    try:
+        with os.fdopen(fd,'wb') as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        need(os.path.samestat(tmp.lstat(),staged),'staging file replaced')
+        if original is not None:
+            os.chmod(tmp,stat.S_IMODE(original.st_mode))
+        payload, ready = read_version(tmp)
+        need(payload == data and os.path.samestat(ready,staged),'staging readback failed')
+        current, version = read_version(path)
+        need(current == before and (original is None or signature(version)==signature(original)),
+             'map changed during write')
+        verify_lock()
+        need(same_entry(tmp,ready),'staging file changed')
+        if original is not None:
+            need(same_entry(path,original),'map changed before publication')
+            os.replace(tmp,path)
+        elif os.name == 'nt':
+            os.rename(tmp,path)  # Windows rename never replaces an existing file.
+        else:
+            os.link(tmp,path,follow_symlinks=False)
+    finally:
+        try:
+            if os.path.samestat(tmp.lstat(),staged):
+                tmp.unlink()
+        except FileNotFoundError:
+            pass
+    need(raw(path)==data,'readback failed')
 
 def run(args):
     need(re.fullmatch(ID,args.project),'invalid project id');path=scoped(args.map);need(path.suffix.lower()=='.md','map must be Markdown');write=args.cmd in ('init','apply');need(not write or args.expect,'read first; --expect required')
     from contextlib import nullcontext
-    with guard(path) if write else nullcontext():
-        before=raw(path);v=digest(before);need(not write or args.expect==v,'stale map: read again');pre,old,post,a,doc,store=inspect(before,args.project)
+    with guard(path) if write else nullcontext() as verify_lock:
+        before,original=read_version(path);v=digest(before);need(not write or args.expect==v,'stale map: read again');pre,old,post,a,doc,store=inspect(before,args.project)
         if args.cmd in ('check','apply'):need(old is not None,'map not initialized')
         change=args.cmd=='init' and old is None
         if args.cmd=='apply':
-            payload=sys.stdin.buffer.read(16385);need(len(payload)<=16384,'record too large');row=validate(json.loads(payload.decode('utf-8')),store,a);k=row['id'];change=store.get(k)!=row
+            payload=sys.stdin.buffer.read(16385);need(len(payload)<=16384,'record too large');row=validate(json.loads(payload.decode('utf-8'),object_pairs_hook=unique_fields),store,a);k=row['id'];change=store.get(k)!=row
             if change:
                 event={'rev':len(doc['history'])+1,'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'record':row,'anchors':{x:a[x] for x in row['links'] if x.startswith('@')}};doc['history'].append(event);store=replay(doc,a)
         if change:
@@ -154,15 +243,8 @@ def run(args):
                 if before is None:pre='# Feature map · '+args.project
                 pre+=newline*2;post=newline
             data=(pre+block(doc,store,a).replace('\n',newline)+post).encode('utf-8');need(len(data)<16*1024*1024,'map size limit');inspect(data,args.project)
-            with tempfile.NamedTemporaryFile(dir=path.parent,prefix='.living-map-',delete=False) as f:
-                tmp=Path(f.name)
-            try:
-                with tmp.open('wb') as f:f.write(data);f.flush();os.fsync(f.fileno())
-                if before is not None:os.chmod(tmp,stat.S_IMODE(path.stat().st_mode))
-                need(raw(path)==before,'map changed during write');os.replace(tmp,path)
-            finally:
-                if tmp.exists():tmp.unlink()
-            need(raw(path)==data,'readback failed');v=digest(data)
+            publish(path,before,original,data,verify_lock)
+            v=digest(data)
         incoming={}
         for k,row in store.items():
             for x in row['links']:incoming.setdefault(x,[]).append(k)
@@ -171,4 +253,4 @@ def run(args):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('cmd',choices=['read','init','apply','check']);p.add_argument('--map',required=True);p.add_argument('--project',required=True);p.add_argument('--expect');args=p.parse_args()
     try:sys.stdout.buffer.write((json.dumps(run(args),ensure_ascii=False,sort_keys=True)+'\n').encode('utf-8'))
-    except (ValueError,OSError,KeyError,TypeError) as e:p.exit(1,'map: '+str(e)+'\n')
+    except (ValueError,OSError,KeyError,TypeError,RecursionError) as e:p.exit(1,'map: '+str(e)+'\n')

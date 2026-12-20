@@ -14,7 +14,7 @@ MAX_SPEC = 512 * 1024
 DESIGN = ('title', 'goal', 'plan', 'criteria', 'targets', 'relations')
 MEMORY = ('background', 'requirements', 'decisions')
 FIELDS = (*DESIGN, *MEMORY, 'reviewers')
-RELATIONS = {'imports', 'contains', 'calls', 'inherits', 'implements', 'mixes_in', 'instantiates'}
+RELATIONS = {'imports', 'imports_from', 'contains', 'calls', 'inherits', 'implements', 'mixes_in', 'instantiates'}
 
 
 def need(condition, reason):
@@ -73,6 +73,7 @@ def validate_content(content, roles):
         plain(decision['choice'])
         plain(decision['reason'])
     for _, target in named(content['targets']):
+        need(isinstance(target, dict), 'expected a design target')
         exact(target, ('file', 'label', 'kind', 'line') if 'label' in target else ('file',))
         source(target['file'])
         if 'label' in target:
@@ -81,8 +82,8 @@ def validate_content(content, roles):
                  and 1 <= target['line'] <= 10**9, 'invalid exact symbol target')
     for _, edge in named(content['relations']):
         exact(edge, ('source', 'relation', 'target'))
-        need(edge['source'] in content['targets'] and edge['target'] in content['targets']
-             and edge['relation'] in RELATIONS, 'invalid expected relationship')
+        need(identifier(edge['source']) in content['targets'] and identifier(edge['target']) in content['targets']
+             and isinstance(edge['relation'], str) and edge['relation'] in RELATIONS, 'invalid expected relationship')
     for _, rule in named(content['criteria']):
         exact(rule, ('expect', 'requirements', 'targets', 'tests'))
         plain(rule['expect'])
@@ -136,12 +137,12 @@ def make(project, feature, row, edits, roles, prior=None):
 def validate(doc, project, roles):
     exact(doc, ('version','project','feature','revision','history','nonce','content','reports',
                 'resolutions','approval'))
-    need(type(doc['version']) is int and doc['version']==1 and doc['project']==project,
+    need(type(doc['version']) is int and doc['version']==1 and identifier(doc['project'])==project,
          'incorrect design version or project')
     identifier(doc['feature'])
     need(type(doc['revision']) is int and doc['revision'] == len(items(doc['history'], 999))+1
-         and all(re.fullmatch('[0-9a-f]{64}', x) for x in doc['history'])
-         and re.fullmatch('[0-9a-f]{32}', doc['nonce']), 'invalid revision metadata')
+         and all(isinstance(x, str) and re.fullmatch('[0-9a-f]{64}', x) for x in doc['history'])
+         and isinstance(doc['nonce'], str) and re.fullmatch('[0-9a-f]{32}', doc['nonce']), 'invalid revision metadata')
     validate_content(doc['content'], roles)
     need(isinstance(doc['reports'],dict) and isinstance(doc['resolutions'],dict),
          'invalid review records')

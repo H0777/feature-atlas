@@ -102,6 +102,92 @@ class AnalyzerTests(unittest.TestCase):
         self.analyze({'Y.java': 'class Y { void save(){}\n void save(int n){}\n void go(){this.save(1);} }'})
         self.assertEqual([t['line'] for s,r,t in self.edges if r == 'calls'], [2])
 
+    def test_named_import_is_not_a_namespace(self):
+        self.analyze({
+            'lib.py': 'class Store: pass\ndef save(): pass\n',
+            'main.py': 'from lib import Store as S\nimport lib as db\n'
+                       'def wrong(): S.save()\ndef right(): db.save()\n',
+            'lib.js': 'export class Store {} export function save(){}',
+            'main.ts': "import {Store as S} from './lib.js'; import * as db from './lib.js'; "
+                       "function wrong(){S.save()} function right(){db.save()}",
+        })
+        self.assertEqual(sorted((s['file'],s['label'],t['file']) for s,r,t in self.edges if r=='calls'),
+                         [('main.py','right()','lib.py'), ('main.ts','right()','lib.js')])
+
+    def test_parameters_shadow_imports_and_qualified_fields_stay_qualified(self):
+        self.analyze({
+            'lib.py': 'def save(): pass\n',
+            'caller.py': 'from lib import save\ndef run(save): save()\ndef ok(): save()\n'
+                         'class A:\n def send(self): pass\nclass X:\n'
+                         ' def __init__(self): self.a=A()\n def bad(self,a): a.send()\n'
+                         ' def good(self): self.a.send()\n',
+            'lib.js': 'export function save(){}',
+            'caller.js': "import {save} from './lib.js'; function run(save){save()} "
+                         "const invoke=save=>save(); function ok(){save()}",
+            'caller.ts': "import {save} from './lib.js'; function run(save:()=>void){save()} "
+                         "function ok(){save()}",
+        })
+        self.assertEqual(sorted((s['file'],s['label'],t['label']) for s,r,t in self.edges if r=='calls'),
+                         [('caller.js','ok()','save()'), ('caller.py','.good()','.send()'),
+                          ('caller.py','ok()','save()'), ('caller.ts','ok()','save()')])
+
+    def test_nested_declarations_do_not_leak_to_siblings_or_other_modules(self):
+        self.analyze({
+            'lib.py': 'def work():\n def save(): pass\n save()\ndef wrong(): save()\n',
+            'other.py': 'from lib import save\ndef submit(): save()\n',
+            'lib.ts': 'export function work(){const save=()=>{};save()} function wrong(){save()}',
+            'other.ts': "import {save} from './lib';function submit(){save()}",
+        })
+        self.assertEqual(sorted((s['file'],s['label'],t['label']) for s,r,t in self.edges if r=='calls'),
+                         [('lib.py','work()','save()'), ('lib.ts','work()','save()')])
+
+    def test_anonymous_parameters_do_not_hide_enclosing_symbols(self):
+        self.analyze({
+            'lib.js': 'export function save(){}',
+            'main.ts': "import {save} from './lib.js'; function ok(items){items.map(save=>save());save()} "
+                       "function wrong(items){items.map(save=>save())} "
+                       "function typed(cb: (save: string) => void){save()}",
+            'a.py': 'def save(): pass\ndef wrong(): return lambda save: save()\n'
+                    'def ok():\n cb = lambda save: save()\n save()\n',
+            'a.kt': 'class A {\n fun save() {}\n fun wrong(save: () -> Unit) {save()}\n}',
+        })
+        self.assertEqual(sorted((s['file'],s['label'],t['label']) for s,r,t in self.edges if r=='calls'),
+                         [('a.py','ok()','save()'), ('main.ts','ok()','save()'), ('main.ts','typed()','save()')])
+
+    def test_qualified_constructor_and_closed_over_receiver(self):
+        self.analyze({
+            'lib.py': 'class Store:\n def save(self): pass\n',
+            'main.py': 'import lib as service\ndef direct(): service.Store().save()\n'
+                       'def outer():\n store = service.Store()\n def inner(): store.save()\n inner()\n',
+        })
+        self.assertEqual(sorted(s['label'] for s,r,t in self.edges if r=='calls' and t['label']=='.save()'),
+                         ['direct()','inner()'])
+
+    def test_function_local_imports_and_package_submodules(self):
+        graph = self.analyze({
+            'pkg/a.py': 'def send(): pass\n', 'pkg/b.py': 'def send(): pass\n',
+            'pkg/main.py': 'def left():\n from .a import send\n send()\n'
+                           'def right():\n from .b import send\n send()\ndef wrong(): send()\n'
+                           'def outer():\n from . import a as worker\n'
+                           ' def inner(): worker.send()\n inner()\n',
+            'main.py': 'from pkg import b\ndef start(): b.send()\n',
+        })
+        self.assertNotIn(AMBIGUOUS,graph['warnings'])
+        self.assertEqual(sorted((s['label'],t['file']) for s,r,t in self.edges if r=='calls'),
+                         [('inner()','pkg/a.py'), ('left()','pkg/a.py'), ('outer()','pkg/main.py'),
+                          ('right()','pkg/b.py'), ('start()','pkg/b.py')])
+
+    def test_rust_self_and_super_respect_module_directories(self):
+        self.analyze({
+            'src/data.rs': 'pub fn save(){}',
+            'src/ui/data.rs': 'pub fn save(){}',
+            'src/ui/mod.rs': 'use super::data::save; fn submit(){save()}',
+            'src/cli.rs': 'use self::data::save; fn send(){save()}',
+            'src/cli/data.rs': 'pub fn save(){}',
+        })
+        self.assertEqual(sorted((s['label'],t['file']) for s,r,t in self.edges if r=='calls'),
+                         [('send()','src/cli/data.rs'), ('submit()','src/data.rs')])
+
     def test_instance_fields_and_commonjs(self):
         self.analyze({'m.py': 'class A:\n def save(self): pass\nclass X:\n def __init__(self): self.a=A()\n def submit(self): self.a.save()',
                       'n.js': 'class A {save(){}} class X {constructor(){this.a=new A()} submit(){this.a.save()}}',

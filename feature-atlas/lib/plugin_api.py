@@ -42,6 +42,7 @@ def typename(node):
 class Syntax:
     types = ()
     functions = ()
+    local_scopes = ()  # Anonymous callbacks and signatures without a graph node.
     calls = ('call_expression',)
     constructors = {}  # node type -> field naming the constructed type
     members = {}       # node type -> (receiver field, member field)
@@ -67,6 +68,10 @@ class Syntax:
     def imports(self, node):
         """Iterable of (module path, requested symbol or '', local alias or '')."""
         return ()
+
+    def submodule(self, module, symbol, matches):
+        """Optional module fallback when a package does not declare a named import."""
+        return ''
 
     def bases(self, node):
         return ()

@@ -35,10 +35,26 @@ class Adapter(Syntax):
     def resolve(self, index, path, module):
         parts = module.split('.')
         directory = posixpath.dirname(path)
+        # A file ui.rs owns the same logical directory as ui/mod.rs.
+        # Keep super inside its selected crate, including nested workspaces.
+        prefix = path.split('/')[:-1]
+        while prefix and prefix[-1] != 'src':
+            prefix.pop()
+        root = '/'.join(prefix)
         if parts[0] == 'crate':
             parts.pop(0)
-            directory = path.split('src/')[0] + 'src' if 'src/' in path else ''
+            directory = root
         elif parts[0] in ('self', 'super'):
-            parts.pop(0)
+            if posixpath.basename(path) not in ('main.rs', 'lib.rs', 'mod.rs'):
+                directory = posixpath.splitext(path)[0]
+            if parts[0] == 'self':
+                parts.pop(0)
+            while parts and parts[0] == 'super':
+                if directory == root:
+                    return ()
+                directory = posixpath.dirname(directory)
+                parts.pop(0)
+        if not parts and directory == root:
+            return index.by_stem(path, posixpath.join(root, 'lib'), posixpath.join(root, 'main'))
         target = posixpath.join(directory, *parts)
         return index.by_stem(path, target, target + '/mod')

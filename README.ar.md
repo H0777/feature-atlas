@@ -4,7 +4,7 @@
 
 تتبّع الميزة من قرار موثّق في Markdown إلى الكود الذي ينفّذها. أو ابدأ من ملف تغيّر لتعرف أي ميزات تحتاج إلى مراجعة ولماذا.
 
-[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](skills/feature-atlas/SKILL.md) · [الإصدار الرسمي 0.5.0](https://github.com/H0777/feature-atlas/releases/tag/v0.5.0)
+[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](skills/feature-atlas/SKILL.md) · [تغييرات 0.5.1](docs/validation-0.5.1.md) · [الإصدارات](https://github.com/H0777/feature-atlas/releases)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">
@@ -66,7 +66,9 @@ npx skills add H0777/feature-atlas --skill feature-atlas
 
 جرّب أن تسأل المساعد «إذا عدّلت ملف `src/notices.py` في مثال الحجز، ما الميزات التي أحتاج إلى إعادة اختبارها؟ افصل الروابط المباشرة عن استدعاءات الكود والميزات المخطط لها».
 
-اختبرنا **الإصدار 0.5.0** على macOS وLinux بمعماريتَي ARM64 وx86_64، وعلى Windows Server 2025 مع Ubuntu عبر WSL 2. راجع [تفاصيل اختبارات الأنظمة والمساعدين](docs/validation-0.5.0.md).
+يحسّن [الإصدار 0.5.1](docs/validation-0.5.1.md) ربط الاستدعاءات، ويتحقق من ثبات ملفات Git أثناء التحليل، ويميّز بين الاختبارات المتشابهة في الاسم داخل ملفات مختلفة.
+
+اختبرنا **الإصدار السابق 0.5.0** على macOS وLinux بمعماريتَي ARM64 وx86_64، وعلى Windows Server 2025 مع Ubuntu عبر WSL 2. راجع [تفاصيل اختبارات الأنظمة والمساعدين](docs/validation-0.5.0.md).
 
 ## تتبّع الميزة إلى الكود، أو ابدأ من الملف
 
@@ -78,9 +80,9 @@ npx skills add H0777/feature-atlas --skill feature-atlas
 ATLAS=./feature-atlas/bin/feature-atlas
 DEMO=examples/booking
 
-"$ATLAS" trace --root "$DEMO" --feature confirm-booking --scope src \
+"$ATLAS" trace --root "$DEMO" --feature confirm-booking --scope src --analyzer auto \
   --bindings feature-atlas-symbols.json
-"$ATLAS" impact --root "$DEMO" --file src/notices.py --scope src
+"$ATLAS" impact --root "$DEMO" --file src/notices.py --scope src --analyzer auto
 ```
 
 </div>
@@ -97,7 +99,7 @@ DEMO=examples/booking
 <div dir="ltr">
 
 ```sh
-"$ATLAS" impact --root "$DEMO" --file src/notices.py --scope src --format html
+"$ATLAS" impact --root "$DEMO" --file src/notices.py --scope src --analyzer auto --format html
 ```
 
 </div>
@@ -106,7 +108,7 @@ DEMO=examples/booking
 
 ![تقرير تتبّع تأكيد الحجز: الملف src/booking.py، ورابط إلى إرسال الإشعار، ورابط وارد من التذكير المخطّط له](docs/report-preview.png)
 
-### التصميم والمراجعة في Feature Atlas 0.5.0
+### التصميم والمراجعة في Feature Atlas
 
 يعرض `feature-atlas design catalog` مراحل التصميم الاختيارية. يشرح [مثال الحجز](feature-atlas/references/usage-ar.md) كيف تفصل المراجعة المستقلة عن مراجعة المتطلبات الأصلية وتتحقق من العلاقات المتوقعة في الكود. تبقى الأوامر السابقة مستقلة عن هذا المسار.
 
@@ -118,7 +120,7 @@ DEMO=examples/booking
 
 صار بإمكانك التحقق من مصدر الحزمة قبل تثبيتها. تحذف عملية مستقلة نسخ المصدر المؤقتة إذا توقفت الفهرسة فجأة. بعد انقطاع الكهرباء، استخدم `feature-atlas cleanup` لتنظيف البقايا دون فتح المشاريع.
 
-افحص التثبيت بالأمر `"$ATLAS" doctor`. جرّب `"$ATLAS" health --root "$DEMO" --scope src --bindings feature-atlas-targets.json` لفحص ميزة لها أكثر من دالة. يشرح [الدليل العربي](feature-atlas/references/usage-ar.md) فحص الروابط القديمة، ومعاينة إصلاح المسارات، وتحليل الأثر حتى خمس خطوات، وخطة الاختبارات، ومقارنة حالتين، وخيار محلّل Dart المحلي.
+افحص التثبيت بالأمر `"$ATLAS" doctor`. جرّب `"$ATLAS" health --root "$DEMO" --scope src --analyzer auto --bindings feature-atlas-targets.json` لفحص ميزة لها أكثر من دالة. يشرح [الدليل العربي](feature-atlas/references/usage-ar.md) فحص الروابط القديمة، ومعاينة إصلاح المسارات، وتحليل الأثر حتى خمس خطوات، وخطة الاختبارات، ومقارنة حالتين، وخيار محلّل Dart المحلي.
 
 ### أسئلة ثانية وقت المراجعة
 

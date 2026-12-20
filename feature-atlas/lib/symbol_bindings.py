@@ -33,7 +33,8 @@ def load(root_fd, name):
     from an inconsistent file in a legacy binding. A sidecar never expands
     the selected analysis scope.
     """
-    if (not isinstance(name, str) or '/' in name or bridge.source_key(name) != name):
+    if (not isinstance(name, str) or '/' in name or not name.lower().endswith('.json')
+            or bridge.source_key(name) != name):
         raise ValueError('symbol binding must be a root-level regular JSON file')
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=root_fd)
     try:

@@ -38,9 +38,17 @@ def existing_venv(prefix):
         return False
     cfg = prefix / 'pyvenv.cfg'
     if (prefix.is_symlink() or not prefix.is_dir() or prefix.stat().st_uid != os.getuid()
-            or cfg.is_symlink() or not cfg.is_file() or not (prefix / 'bin/python').is_file()
-            or not re.search(r'(?im)^include-system-site-packages\s*=\s*false\s*$',
-                             cfg.read_text(encoding='utf-8'))):
+            or prefix.stat().st_mode & 0o022 or cfg.is_symlink() or not cfg.is_file()
+            or cfg.stat().st_uid != os.getuid() or cfg.stat().st_mode & 0o022
+            or not (prefix / 'bin/python').is_file() or not os.access(prefix / 'bin/python', os.X_OK)):
+        raise ValueError(f'Refusing to replace or run an unrecognized environment at {prefix}.')
+    # One matching line is insufficient when a later setting changes isolation.
+    settings = []
+    for row in cfg.read_text(encoding='utf-8').splitlines():
+        key, sep, value = row.partition('=')
+        if sep and key.strip().lower() == 'include-system-site-packages':
+            settings.append(value.strip().lower())
+    if settings != ['false']:
         raise ValueError(f'Refusing to replace or run an unrecognized environment at {prefix}.')
     return True
 
@@ -62,6 +70,10 @@ def preflight(prefix, wheelhouse):
         raise ValueError('Install CPython 3.14 with venv and ensurepip support.')
     sys.path.insert(0, str(PACKAGE / 'lib'))
     try:
+        import release
+        _, checks = release.skill_checks(PACKAGE, SKILL)
+        if not all(checks.values()):
+            raise ValueError('Skill version, license or reference does not match this engine.')
         import host_runtime
         name = host_runtime.target(sys.platform, platform.machine())
         ok, reason = host_runtime.probe()
@@ -195,8 +207,6 @@ def main():
                         help='Use a local wheel directory with no package index access.')
     parser.add_argument('--distro', metavar='NAME', help='Windows only. Select the WSL 2 distribution.')
     args = parser.parse_args()
-    if args.wheelhouse == '':
-        parser.error('--wheelhouse requires a nonempty directory path.')
     if args.wheelhouse == '' or args.distro == '':
         parser.error('An explicit wheelhouse or distribution must not be empty.')
     prefix = PACKAGE / 'venv'

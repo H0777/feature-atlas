@@ -194,6 +194,59 @@ class Review(unittest.TestCase):
         self.call('impact','--scope','lib','--file','lib/event.dart','--test-results','tests.json',bad=True)
         self.call('index','--scope','lib','--dart-package','demo',bad=True)
 
+    def test_diff_accepts_equivalent_source_spelling_through_final_verification(self):
+        def git(*args):
+            subprocess.run(['/usr/bin/git','-C',str(self.project),*args],check=True,
+                           capture_output=True,env=self.env)
+        git('init','-q')
+        git('config','user.name','Fixture')
+        git('config','user.email','example@example.invalid')
+        git('add','.')
+        git('commit','-qm','base')
+        f = self.project/'src/notices.py'
+        f.write_text(f.read_text()+'\n')
+        git('commit','-qam','edit')
+        args=('impact','--diff','HEAD~1..HEAD','--scope')
+        expected=self.call(*args,'src')['result']
+        for scope in ('./src','src/','./src//'):
+            with self.subTest(scope=scope):
+                self.assertEqual(self.call(*args,scope)['result'],expected)
+        f.write_text(f.read_text()+'# uncommitted\n')
+        self.call(*args,'./src/',bad=True)
+
+    def test_distinct_reported_tests_preserve_paths_and_worst_status(self):
+        args=('health','--scope','src')
+        current=self.call(*args)
+        runs=[dict(feature='notice-delivery',test='test_send',status=state,file=file)
+              for state,file in (('passed','tests/a.py'),('skipped','tests/b.py'),('failed','tests/a.py'))]
+        data={'version':1,'scope_fingerprint':current['graph']['fingerprint'],
+              'checkout_id':current['map']['checkout_id'],'runs':runs}
+        (self.project/'report.json').write_text(json.dumps(data))
+        report=self.call(*args,'--test-results','report.json')
+        rec=report['result']['test_plan']['recommendations'][0]
+        self.assertEqual(rec['reported_test_count'],2)
+        self.assertEqual(rec['reported_cases'],[
+            dict(file='tests/a.py',test='test_send',status='failed'),
+            dict(file='tests/b.py',test='test_send',status='skipped')])
+        self.assertEqual(report['test_evidence']['counts'],dict(failed=1,passed=1,skipped=1))
+
+    def test_impact_warns_on_an_unindexed_start_and_counts_call_confidence(self):
+        opts=('--scope','src','--analyzer','auto')
+        doc=self.call('impact','--file','other/not_selected.py',*opts)
+        self.assertFalse(doc['result']['in_index'])
+        self.assertIn('not indexed',' '.join(doc['warnings']))
+        self.assertEqual(doc['graph']['call_confidence'],{'INFERRED':1})
+        self.assertNotIn('not indexed',' '.join(self.call('impact','--file','src/notices.py',*opts)['warnings']))
+
+    def test_diagnostics_reject_extraneous_options_and_bad_baseline_types(self):
+        self.call('doctor','--limit','10',bad=True)
+        self.call('doctor','--offset','0',bad=True)
+        args=('health','--scope','src')
+        snapshot=self.call(*args,'--snapshot')
+        for change in ({'revision':-1},{'fingerprint':int('1'*64)}):
+            (self.project/'wrong.json').write_text(json.dumps(snapshot|change))
+            self.call(*args,'--baseline','wrong.json',bad=True)
+
     def test_git_pagination_preserves_all_candidate_tests(self):
         def git(*opts):
             subprocess.run(['/usr/bin/git','-C',str(self.project),*opts],check=True,capture_output=True,env=self.env)

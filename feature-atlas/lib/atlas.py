@@ -1,5 +1,6 @@
 """Feature Atlas: explicit checkout, separate product intent and structural evidence."""
 import argparse
+from collections import Counter
 import hashlib
 import json
 import os
@@ -277,9 +278,12 @@ def run(a):
             meta = dict(info,indexed=True,engine=engine,nodes=len(graph['nodes']),edges=len(graph['edges']))
             if getattr(a,'analyzer',None):
                 meta['analyzers'] = sorted({n.get('analyzer','graphify') for n in graph['nodes']})
-            warnings = list(graph.get('warnings',[]))[:8]
+            meta['call_confidence'] = dict(Counter(edge.get('confidence','UNKNOWN')
+                                                   for edge in graph['edges'] if edge['relation']=='calls'))
+            warnings = list(graph.get('warnings',[]))
             if change_set is not None:
-                git_changes.verify_checkout(root, change_set['head'], a.scope, backend.SUPPORTED)
+                git_changes.verify_checkout(root, change_set['head'], a.scope, backend.SUPPORTED,
+                                            engine=engine, fingerprint=meta['fingerprint'])
         if m is None or (a.scope and a.cmd != 'sync'):
             m = ledger('diagnose')
         bindings = None
@@ -339,6 +343,9 @@ def run(a):
                 result = q.impact(impact_file,a.limit,symbol_label=getattr(a,'symbol',None),
                                   symbol_line=getattr(a,'line',None), include_related=True, depth=depth)
                 related = set(result.pop('_related_feature_ids'))
+                if not result['in_index']:
+                    warnings.append('The starting file is not indexed. Only map references are available. '
+                                    'Check the path, selected scope and language support before ruling out impact.')
             else:
                 result, related = _diff(q,change_set,depth,a.limit,offset)
                 warnings.append('Committed diff paths use the current graph only. Deleted or renamed files may lack old edges.')
@@ -379,12 +386,14 @@ def run(a):
                                    expected_root_stat=st)!=meta['fingerprint']:
                 raise ValueError('selected source changed while importing a test report')
             if change_set is not None:
-                git_changes.verify_checkout(root, change_set['head'], a.scope, backend.SUPPORTED)
+                git_changes.verify_checkout(root, change_set['head'], a.scope, backend.SUPPORTED,
+                                            engine=engine, fingerprint=meta['fingerprint'])
             warnings.append('Imported test results are unverified claims, not proof that Atlas ran the tests or accepted the feature.')
         elif change_set is not None:
             # Check again after the query; verification cannot make an actively
             # mutating worktree atomic, but must not knowingly return stale code.
-            git_changes.verify_checkout(root, change_set['head'], a.scope, backend.SUPPORTED)
+            git_changes.verify_checkout(root, change_set['head'], a.scope, backend.SUPPORTED,
+                                            engine=engine, fingerprint=meta['fingerprint'])
         if a.cmd=='design':
             return design.execute(root, st, q, meta, selected, document)
         if a.cmd=='health':
@@ -438,6 +447,8 @@ def main():
             return
     else:
         a=p.parse_args()
+    if a.cmd == 'doctor' and sys.argv[1:] != ['doctor']:
+        p.error('doctor inspects this installation only. Use health --root ... --scope ... for a project')
     if a.cmd == 'cleanup' and sys.argv[1:] != ['cleanup']:
         p.error('cleanup accepts no project paths or options')
     try:

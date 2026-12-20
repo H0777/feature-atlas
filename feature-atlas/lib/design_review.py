@@ -51,7 +51,7 @@ def check_response(message, report):
     for row in items(report['findings'], 32):
         exact(row, ('severity','path','quote','issue','action'))
         need(row['severity'] in PRIORITY, 'invalid finding severity')
-        need(plain(row['quote'], 300) in evidence.get(row['path'], ''),
+        need(isinstance(row['path'], str) and plain(row['quote'], 300) in evidence.get(row['path'], ''),
              'finding must cite exact text from a visible document field')
         plain(row['issue'], 1000)
         plain(row['action'], 1000)

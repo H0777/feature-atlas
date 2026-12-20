@@ -22,6 +22,7 @@ jobs:
         run: |
           python3 -IB -m unittest discover -s feature-atlas/lib -p test_cache.py
           python3 -IB -m unittest discover -s feature-atlas/lib -p test_cleanup.py
+          python3 -IB -m unittest discover -s feature-atlas/tests -p test_package.py
       - name: Build only the tagged Git tree
         run: python3 -IB scripts/package_release.py "$GITHUB_REF_NAME" dist
       - name: Sign provenance for the three archives and SHA256SUMS

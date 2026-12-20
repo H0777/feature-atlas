@@ -1,4 +1,4 @@
-# دليل Feature Atlas 0.5.0
+# دليل Feature Atlas 0.5.1
 
 ابدأ من مجلد المشروع المصرّح لك بفحصه. خريطة Markdown تسجل قرارات المنتج، والفهرس يصف علاقات الكود داخل النطاق المحدد. تبقى نتائج الاختبار المستوردة منفصلة عن الاثنين. وجود علاقة بين دالتين لا يثبت أن التطبيق يعمل.
 
@@ -6,18 +6,18 @@
 
 حزمة المهارة من دليل المهارات تتضمن التعليمات والدليل والترخيص فقط. يحتاج التحليل إلى محرّك منفصل. إذا كنت تملك نسخة موثوقة سبق التحقق منها، استخدم المسار المطلق لمشغّلها خارج المشروع. يُقصد بالأمر `feature-atlas` في الأمثلة هذا المشغّل. تجنّب تشغيل أي نسخة من داخل المشروع الذي تفحصه.
 
-للتثبيت من إصدار عام، اختر حزمة نظامك من [صفحة الإصدار 0.5.0](https://github.com/H0777/feature-atlas/releases/tag/v0.5.0). لا تحمل حزم التطوير المحلية شهادة بناء من GitHub. قبل فكّها أو تشغيل أي ملف منها، نفّذ أمر نظامك في مجلد الحزمة باستخدام أداة GitHub CLI الموثوقة.
+للتثبيت من إصدار عام، اختر حزمة نظامك للنسخة 0.5.1 من [صفحة الإصدارات](https://github.com/H0777/feature-atlas/releases). لا تحمل حزم التطوير المحلية شهادة بناء من GitHub. قبل فكّها أو تشغيل أي ملف منها، نفّذ أمر نظامك في مجلد الحزمة باستخدام أداة GitHub CLI الموثوقة.
 
 على macOS وLinux
 
 ```sh
-gh attestation verify feature-atlas-0.5.0.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.5.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.5.1.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.5.1 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 ```
 
 على Windows
 
 ```powershell
-gh attestation verify feature-atlas-0.5.0-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.5.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
+gh attestation verify feature-atlas-0.5.1-windows.zip --repo H0777/feature-atlas --source-ref refs/tags/v0.5.1 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml
 if ($LASTEXITCODE -ne 0) { throw 'Release verification failed' }
 ```
 
@@ -53,7 +53,7 @@ python3.14 -IB feature-atlas/run.py doctor
 py -3 -IB .\feature-atlas\run.py --distro Ubuntu install --check
 py -3 -IB .\feature-atlas\run.py --distro Ubuntu install
 py -3 -IB .\feature-atlas\run.py --distro Ubuntu doctor
-py -3 -IB .\feature-atlas\run.py --distro Ubuntu trace --root '.\examples\booking' --scope src --feature confirm-booking
+py -3 -IB .\feature-atlas\run.py --distro Ubuntu trace --root '.\examples\booking' --scope src --analyzer auto --feature confirm-booking
 ```
 
 يشغّل Windows المحرّك في مجلد خاص داخل WSL 2. يمكنك تحديد المشروع بمسار مثل `C:\Projects\Booking` أو مسار Linux مطلق. إذا رفض نظام ملفات القرص المشترك عمليات القفل أو التحقّق من المسارات، استخدم نسخة المشروع داخل نظام ملفات Linux. مرّر المسارات التابعة للمشروع بصيغة `src/notices.py`. يظل تسجيل المهارة في أدوات Windows يدوياً. استخدم المجلد `skills/feature-atlas` كاملاً بما فيه ملف الترخيص وحدّد للمساعد المسار الموثوق للمشغّل.
@@ -62,7 +62,7 @@ py -3 -IB .\feature-atlas\run.py --distro Ubuntu trace --root '.\examples\bookin
 
 يختار المثبّت ملف الاعتماد وفق النظام والمعالج ويتحقق من بصمات الحزم ويجرّب تتبّع الحجز. يحتاج التثبيت الأول إلى PyPI، أو مرّر `--wheelhouse DIR` بعد `install` إذا كانت لديك الحزم الموافقة لملف القفل. يحتاج Windows حزم Linux الخاصة بمعمارية التوزيعة. لا يتطلب التحليل اتصالاً بالشبكة. تحتاج مقارنة التغييرات إلى Git، ويُبنى محلّل Dart الدلالي الاختياري على نظام تشغيل المحرّك نفسه.
 
-بعد التثبيت تأكد من تطابق إصدار المهارة والمحرك مع `0.5.0` ومن أن `ok` تساوي `true`. يفحص `doctor` بيئة التشغيل دون فحص المشروع ولا يثبت أصالة الحزمة. يعرض في `target` النظام والمعالج، وفي `sandbox_detail` نتيجة اختبار العزل داخل عملية مؤقتة. إذا فشل الاختبار، استخدم نظاماً يوفّر العزل المطلوب. تعمل أداة Markdown المستقلة `scripts/map.py` مع Python 3.9 أو أحدث دون محرّك التحليل.
+بعد التثبيت تأكد من تطابق إصدار المهارة والمحرك مع `0.5.1` ومن أن `ok` تساوي `true`. يفحص `doctor` بيئة التشغيل دون فحص المشروع ولا يثبت أصالة الحزمة. يعرض في `target` النظام والمعالج، وفي `sandbox_detail` نتيجة اختبار العزل داخل عملية مؤقتة. إذا فشل الاختبار، استخدم نظاماً يوفّر العزل المطلوب. تعمل أداة Markdown المستقلة `scripts/map.py` مع Python 3.9 أو أحدث دون محرّك التحليل.
 
 ## مثال الحجز على جهاز التثبيت
 
@@ -71,14 +71,16 @@ py -3 -IB .\feature-atlas\run.py --distro Ubuntu trace --root '.\examples\bookin
 ```sh
 DEMO="$(pwd -P)/examples/booking"
 feature-atlas check --root "$DEMO"
-feature-atlas trace --root "$DEMO" --feature confirm-booking --scope src --bindings feature-atlas-symbols.json --mermaid
-feature-atlas impact --root "$DEMO" --file src/notices.py --scope src --depth 3
-feature-atlas health --root "$DEMO" --scope src --bindings feature-atlas-symbols.json --format html
+feature-atlas trace --root "$DEMO" --feature confirm-booking --scope src --analyzer auto --bindings feature-atlas-symbols.json --mermaid
+feature-atlas impact --root "$DEMO" --file src/notices.py --scope src --analyzer auto --depth 3
+feature-atlas health --root "$DEMO" --scope src --analyzer auto --bindings feature-atlas-symbols.json --format html
 ```
 
 في نسخة المستودع استخدم `examples/booking` مكان متغير `DEMO` ومشغّل `./feature-atlas/bin/feature-atlas` من جذرها. يتتبّع المثال استدعاء `confirm_booking()` لدالة `send_notice()`. يظهر `notice-delivery` مباشرة، ثم `confirm-booking` على بعد علاقة واحدة. يبقى `reminder-plan` مقترحاً مرتبطاً بالحجز في الخريطة فقط. لا يرسل المثال أي إشعار حقيقي.
 
-## التصميم والمراجعة في 0.5.0
+عند اختيار `--analyzer auto` يستنتج محلّل Python الاستدعاء من الشيفرة ويضع له `INFERRED`. قد يضع Graphify علامة `EXTRACTED` عند حذف الخيار. تعرض `graph.call_confidence` توزيع الاستدعاءات في النطاق كله. لا تثبت أي من العلامتين حدوث الاستدعاء وقت التشغيل. إذا استخدمت `--bindings feature-atlas-targets.json` مع `impact` فستظهر الميزتان مباشرتين لأن ملف الربط يربطهما صراحةً بدالة الإرسال.
+
+## التصميم والمراجعة في 0.5.1
 
 هذا المسار اختياري. تبقى أوامر الفهرسة والتتبع المعتادة مستقلة عنه. يعرض `feature-atlas design catalog` المراحل والمراجعين المتاحين. لا يتصل المحرّك بخدمة ذكاء اصطناعي ولا يشغّل أوامر من المشروع. يعمل الوكيل المضيف على صياغة المواصفة وإرسال مهام المراجعة حين يُؤذن له بذلك.
 
@@ -123,7 +125,7 @@ feature-atlas design verify --root "$ROOT" --spec draft.atlas.json --scope src -
 
 لإضافة علاقة متوقعة، عرّف هدفين ثم أضف `relations` كما في `examples/booking/design-input.json`. يمكن ربط ملف كامل أو رمز محدد باسمه ونوعه وسطره. يمكن أيضاً اشتقاق الأهداف من `--bindings` عند تحديد النطاق.
 
-تعرض الأوامر النتيجة دون حفظها افتراضياً. لحفظ نسخة جديدة استخدم `--save NAME.atlas.json` باسم جديد في جذر المشروع. لا يستبدل المحرّك الملفات الموجودة. الحد الأقصى للوثيقة 512 KiB. يحتفظ `revise --spec FILE --input patch.json` بالأقسام التي لم تتغير ويستبدل الأقسام المرسلة كاملة ويلغي مراجعات النسخة السابقة وموافقتها. احتفظ بالنسخ القديمة للرجوع إليها.
+تعرض الأوامر النتيجة دون حفظها افتراضياً. لحفظ نسخة جديدة استخدم `--save NAME.atlas.json` باسم جديد في جذر المشروع. يُنشئ المحرّك الملف بعد التحقق من كامل محتواه ويحافظ على أي ملف موجود. يحتاج الحفظ إلى نظام ملفات يدعم الصلاحيات الخاصة والروابط الصلبة. استخدم مجلد المنزل داخل Linux عند العمل عبر WSL 2. الحد الأقصى للوثيقة 512 KiB. يحتفظ `revise --spec FILE --input patch.json` بالأقسام التي لم تتغير ويستبدل الأقسام المرسلة كاملة ويلغي مراجعات النسخة السابقة وموافقتها. احتفظ بالنسخ القديمة للرجوع إليها.
 
 ### المراجعة والموافقة
 
@@ -147,6 +149,8 @@ feature-atlas design status --root "$ROOT" --spec reviewed.atlas.json
 يحفظ `snapshot` بصمات الملفات المستهدفة وسجل الميزة. يقارن `drift` الأهداف والعلاقات واتجاهها مع الكود. يختار `--check structure` الفحص البنيوي، و`--check map` الخريطة، و`--check changes` المقارنة مع لقطة سابقة. يمكن تكرار الخيارات. استخدم النطاق والمحرّك والمواصفة نفسها عند المقارنة. يشكّل تغيّر الملف سبباً للفحص وقد يكون التغيير مقصوداً.
 
 يربط `verify --test-results report.json` الادعاءات المستوردة بكل معيار عبر معرّف الميزة وملف الاختبار واسمه. للفشل أولوية عند تعارض النتائج. يعرض المحرّك الاختبارات الغائبة والمتجاوزة منفصلة، ولا يشغّل اختبارات المشروع أو يثبت قبول الميزة.
+
+عند التحقق، يبيّن `confidence_counts` نوع الأدلة لكل علاقة. راجع المصدر إذا ظهرت `inspect_inferred_relations`. لا يوثّق المحرك منشأ ملف المقارنة المستورد. عند تغيير المحللات أنشئ لقطة جديدة قبل التعديل التالي.
 
 ## مشروعك
 
@@ -180,7 +184,7 @@ feature-atlas health --root "$PWD" --scope src --baseline before.json
 
 ## ربط الميزة بملفات ودوال
 
-يظل الإصدار 1 مقبولاً لربط رمز بالملف الأساسي. الإصدار 2 يسمح بتكرار معرّف الميزة لعدة دوال أو ملفات. ضع ملف الربط في جذر المشروع ومرّره صراحةً عبر `--bindings`. يبقى المصدر الأساسي مشمولاً إن لم يرد في القائمة. يخضع الملف لحد 500 صف و64 KiB.
+يظل الإصدار 1 مقبولاً لربط رمز بالملف الأساسي. الإصدار 2 يسمح بتكرار معرّف الميزة لعدة دوال أو ملفات. ضع ملف الربط بامتداد `.json` في جذر المشروع ومرّره صراحةً عبر `--bindings`. يبقى المصدر الأساسي مشمولاً إن لم يرد في القائمة. يخضع الملف لحد 500 صف و64 KiB.
 
 ```json
 {"version":2,"bindings":[
@@ -192,6 +196,8 @@ feature-atlas health --root "$PWD" --scope src --baseline before.json
 راجع الأسماء والنوع والسطر من فهرس مشروعك. ملف `src/checkout.py` توضيحي. للاستعلام عن دالة محددة استخدم `impact --file src/booking.py --symbol 'confirm_booking()' --line 3` مع النطاق وملف الربط. تظل الميزات ذات الروابط القديمة ضمن الاحتمالات باسم `stale_binding_features`. لا تُعدّ مطابقة دقيقة. احتفظ بأعداد المرشّحات الكاملة عند اختصار العرض.
 
 ## تحليل الأثر واقتراح الاختبارات
+
+يعرض كل اقتراح في `test_plan.recommendations` الحالات المستوردة في `reported_cases` مع الملف والاسم والحالة. يعدّ `reported_test_count` كل زوج من الملف والاسم مرة واحدة ويُظهر أسوأ نتيجة عند التكرار. حقل `reported_tests` القديم للأسماء فقط.
 
 ```sh
 feature-atlas impact --root "$PWD" --file src/notices.py --scope src --depth 3

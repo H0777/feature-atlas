@@ -26,6 +26,45 @@ class MapTests(unittest.TestCase):
         self.root=Path(self.t.name);self.file=self.root/'map.md';self.file.write_text(HEADER,encoding='utf-8')
         self.rev=ok(call(self.root,'init',ok(call(self.root,'read'))['token']))['token']
     def save(self,row):return ok(call(self.root,'apply',self.rev,row))
+    def test_duplicate_fields_and_malformed_history_do_not_change_the_map(self):
+        before=self.file.read_bytes()
+        for raw in ('{"id":"one","id":"two","title":"T","links":["@project"],"status":"planned"}',
+                    '{"id":"one","title":"T","links":["@project"],"status":"planned","status":"planned"}'):
+            r=subprocess.run([sys.executable,'-IB',str(SCRIPT),'apply','--map','map.md',
+                              '--project','demo','--expect',self.rev],input=raw,
+                             cwd=self.root,capture_output=True,text=True)
+            self.assertNotEqual(r.returncode,0)
+            self.assertEqual(self.file.read_bytes(),before)
+        self.save(add())
+        after=self.file.read_bytes()
+        for key in (b'"schema": 1',b'"rev": 1'):
+            malformed=after.replace(key,key[:-1]+b'true')
+            self.assertNotEqual(malformed,after)
+            self.file.write_bytes(malformed)
+            self.assertNotEqual(call(self.root,'check').returncode,0)
+            self.assertEqual(self.file.read_bytes(),malformed)
+
+    def test_multiple_hardlinks_are_rejected_without_splitting_map(self):
+        other=self.root/'shared.md'
+        os.link(self.file,other)
+        before=other.read_bytes()
+        self.assertNotEqual(call(self.root,'apply',self.rev,add()).returncode,0)
+        self.assertEqual(self.file.read_bytes(),before)
+        self.assertTrue(other.samefile(self.file))
+
+    @unittest.skipIf(os.name=='nt','requires an open POSIX lock')
+    def test_lock_replacement_is_preserved(self):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('portable_map',SCRIPT)
+        m=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        lock=self.root/'map.md.living-map.lock'
+        with self.assertRaisesRegex(ValueError,'lock changed'):
+            with m.guard(self.file):
+                lock.unlink()
+                lock.write_bytes(b'another writer')
+        self.assertEqual(lock.read_bytes(),b'another writer')
+
     def test_shared_read_edit_reopen(self):
         one=self.save(add());self.rev=one['token'];self.assertEqual(one['revision'],1)
         self.assertEqual(ok(call(self.root,'read'))['incoming']['@INBOX'],['reminder'])

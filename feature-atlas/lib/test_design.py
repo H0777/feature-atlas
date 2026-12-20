@@ -274,3 +274,133 @@ class Design(unittest.TestCase):
             self.assertEqual(result['incomplete'],['goldfish'])
             self.assertEqual(result['status']['pending'],['goldfish','intent'])
             self.assertFalse(result['status']['ready_for_human_decision'])
+
+    def test_snapshot_requires_exact_identity_and_complete_hashes(self):
+        self.seed_doc()
+        args = (*self.file,*self.code)
+        snap = self.cli('snapshot',*args)
+        file = self.root/'baseline.json'
+        for change in ('missing_hash','extra_hash','boolean_revision','bad_product','empty'):
+            with self.subTest(change=change):
+                old = deepcopy(snap)
+                if change == 'missing_hash':
+                    old['file_hashes'].pop('src/booking.py')
+                elif change == 'extra_hash':
+                    old['file_hashes']['src/other.py'] = None
+                elif change == 'boolean_revision':
+                    old['identity']['revision'] = True
+                elif change == 'bad_product':
+                    old['product'] = {'id':'other'}
+                else:
+                    old = {}
+                file.write_text(json.dumps(old))
+                options = ('--check','structure') if change == 'empty' else ()
+                self.cli('drift',*args,'--baseline',file.name,*options,fails=True)
+
+    def test_baseline_tracks_a_moved_primary_without_false_scope_or_path_drift(self):
+        self.seed_doc()
+        args = (*self.file,*self.code)
+        path = self.root/'FEATURES.md'
+        path.write_text(path.read_text().replace('src/booking.py','./src//booking.py'))
+        baseline = self.cli('snapshot',*args)
+        self.assertEqual(self.cli('drift',*args)['result']['findings'],[])
+        f = self.root/'before.json'
+        # Match pre-0.5.1 snapshots, which stored the original scope spelling.
+        baseline['identity']['scopes'] = ['./src/']
+        f.write_text(json.dumps(baseline))
+        path.write_text(path.read_text().replace('./src//booking.py','src/notices.py'))
+        changed = self.cli('drift',*args,'--baseline',f.name)['result']
+        self.assertIn('map_record_changed',{r['kind'] for r in changed['findings']})
+        self.assertFalse(changed['baseline_verified'])
+
+    def test_verification_surfaces_inferred_only_evidence(self):
+        self.seed_doc(reviewers=[])
+        token = self.cli('status',*self.file)['token']
+        self.write(self.cli('approve',*self.file,'--human-approved','--confirm-token',token))
+        args = (*self.file,*self.code)
+        checks = self.cli('verify',*args)
+        f = self.root/'tests.json'
+        test = self.seed['criteria']['confirmed']['tests'][0]
+        f.write_text(json.dumps(dict(version=1,scope_fingerprint=checks['graph']['fingerprint'],
+                    checkout_id=checks['map']['checkout_id'],
+                    runs=[dict(**test,feature='confirm-booking',status='passed')])))
+        verified = self.cli('verify',*args,'--test-results',f.name)['result']
+        self.assertIn('inspect_inferred_relations',verified['concerns'])
+        self.assertEqual(verified['drift']['relations']['notify']['confidence_counts'],{'INFERRED':1})
+        self.assertEqual(verified['disposition'],'needs_attention')
+        self.assertFalse(verified['acceptance_proven'])
+
+    def test_graphify_imports_from_is_a_valid_design_relationship(self):
+        targets = dict(booking={'file':'src/booking.py'},delivery={'file':'src/notices.py'})
+        relation = dict(source='booking',target='delivery',relation='imports_from')
+        self.seed_doc(targets=targets,relations={'module':relation})
+        result = self.cli('drift',*self.file,'--scope','src')['result']
+        self.assertEqual(result['relations']['module']['status'],'observed')
+
+    def test_retry_never_reuses_a_failed_session_or_expands_authorized_roles(self):
+        doc = self.seed_doc()
+        for first in ({'session':'shared','fresh':False,'response':{}},
+                      {'session':'shared','fresh':True}):
+            with self.subTest(first=first):
+                roles = ['goldfish']
+                calls = []
+                def transport(packet):
+                    calls.append(json.loads(packet['prompt'])['role'])
+                    if len(calls)==1:
+                        roles.append('intent')
+                        return first
+                    return dict(session='shared',fresh=True,response=self.response(doc,calls[-1]))
+                result = hosts.run_pending(doc,'generic',transport,roles=roles,retries=1)
+                self.assertEqual(calls,['goldfish','goldfish'])
+                self.assertEqual(result['incomplete'],['goldfish'])
+                self.assertEqual(result['spec'],doc)
+
+    def test_save_never_exposes_a_partial_document(self):
+        from unittest.mock import patch
+        import design_cli
+        doc = self.seed_doc()
+        name = 'saved.atlas.json'
+        before = set(self.root.iterdir())
+        recorded = []
+        def abort(fd):
+            recorded.append((self.root/name).exists())
+            raise OSError('simulated interruption')
+        fd = os.open(self.root,os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close,fd)
+        with patch.object(os,'fsync',abort), self.assertRaises(OSError):
+            design_cli.save(fd,name,doc)
+        self.assertEqual(recorded,[False])
+        self.assertEqual(set(self.root.iterdir()),before)
+        design_cli.save(fd,name,doc)
+        self.assertEqual(json.loads((self.root/name).read_bytes()),doc)
+        self.assertEqual((self.root/name).stat().st_nlink,1)
+        self.assertFalse((self.root/name).stat().st_mode & 0o077)
+
+    def test_sdk_rejects_malformed_identifiers_before_dispatch_and_nonstring_pointers(self):
+        doc = self.seed_doc()
+        sent = []
+        with self.assertRaises(ValueError):
+            hosts.run_pending(doc | {'project':'invalid project'},'generic',sent.append,roles=['intent'])
+        self.assertFalse(sent)
+        bad = self.response(doc,'goldfish',True)
+        bad['findings'][0]['path'] = ['/goal']
+        with self.assertRaises(ValueError):
+            design_review.check_response(design_review.request(doc,'goldfish'),bad)
+
+    def test_publication_rechecks_staging_and_preserves_a_competing_file(self):
+        import design_cli
+        doc = self.seed_doc()
+        name = 'race.atlas.json'
+        fd = os.open(self.root,os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close,fd)
+        def change_staging():
+            next(self.root.glob('.atlas-design-*')).write_bytes(b'changed')
+        with self.assertRaises(ValueError):
+            design_cli.save(fd,name,doc,before_publish=change_staging)
+        self.assertFalse((self.root/name).exists())
+        def competing_writer():
+            (self.root/name).write_bytes(b'other draft')
+        with self.assertRaises(FileExistsError):
+            design_cli.save(fd,name,doc,before_publish=competing_writer)
+        self.assertEqual((self.root/name).read_bytes(),b'other draft')
+        self.assertFalse(list(self.root.glob('.atlas-design-*')))

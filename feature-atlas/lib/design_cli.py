@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import json
 import os
 import re
+import secrets
 import sys
 from typing import Callable
 
@@ -15,7 +16,7 @@ import design_spec as spec
 import graph_backend
 import review
 from test_evidence import read_sidecar, _unique_object, _reject_constant
-from ledger_access import _live_root, _unlink_owned
+from ledger_access import _exclusive, _live_root, _same_entry, _unlink_owned
 
 
 @dataclass(frozen=True)
@@ -171,22 +172,37 @@ def read_input(fd, name):
     return json.loads(raw.decode(), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
 
 
-def save(fd, name, result):
+def save(fd, name, result, *, before_publish=None):
     spec.need(re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}\.atlas\.json',name),
               'choose a fresh root-level NAME.atlas.json')
     data = (json.dumps(result, sort_keys=True, ensure_ascii=False)+'\n').encode()
     spec.need(len(data)<=spec.MAX_SPEC, 'design exceeds 512 KiB')
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-    with os.fdopen(os.open(name,flags,0o600,dir_fd=fd),'wb') as out:
+    # Publish a complete file without replacing a competing writer's output.
+    # Keep uncommitted private memory out of the requested name even on abort.
+    temp = '.atlas-design-' + secrets.token_hex(16)
+    with _exclusive(fd, temp) as out:
+        spec.need(not os.fstat(out).st_mode & 0o077, 'private design file permissions required')
+        spec.need(os.write(out, data) == len(data), 'incomplete design write')
+        os.fsync(out)
+        staged = os.fstat(out)
+        if before_publish is not None:
+            before_publish()
+        os.lseek(out, 0, os.SEEK_SET)
+        spec.need(os.read(out, len(data)+1) == data, 'design staging readback failed')
+        spec.need(staged.st_nlink == 1 and not staged.st_mode & 0o077
+                  and _same_entry(staged, os.stat(temp, dir_fd=fd, follow_symlinks=False)),
+                  'design staging path changed during save')
+        os.link(temp, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
         try:
-            out.write(data)
-            out.flush()
-            os.fsync(out.fileno())
-            live = os.stat(name, dir_fd=fd, follow_symlinks=False)
-            spec.need(live.st_nlink == 1 and os.path.samestat(live,os.fstat(out.fileno())),
+            _unlink_owned(fd,temp,out)
+            live = os.fstat(out)
+            os.lseek(out, 0, os.SEEK_SET)
+            spec.need(live.st_nlink == 1 and not live.st_mode & 0o077
+                      and os.read(out, len(data)+1) == data
+                      and _same_entry(live, os.stat(name, dir_fd=fd, follow_symlinks=False)),
                       'design output path changed during save')
         except BaseException:
-            _unlink_owned(fd,name,out.fileno())
+            _unlink_owned(fd,name,out)
             raise
     return dict(created=name, digest=review.digest(result),
                 revision=result.get('revision') or result['identity']['revision'])
@@ -221,9 +237,11 @@ class Context:
             reviews.status(result)
         if self.args.save is not None:
             _live_root(root, st)
-            if self.doc is not None:
-                spec.need(self.document(self.args.spec)==self.doc, 'specification changed during the request')
-            return save(self.fd,self.args.save,result)
+            def before_publish():
+                if self.doc is not None:
+                    spec.need(self.document(self.args.spec)==self.doc, 'specification changed during the request')
+                _live_root(root, st)
+            return save(self.fd,self.args.save,result,before_publish=before_publish)
         if 'compare' in stage.options or self.args.stage=='context' or self.args.format=='html':
             result = dict(kind='design_' + self.args.stage, **result)
             if self.doc:

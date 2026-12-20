@@ -25,9 +25,12 @@ SOURCES = (
     'feature-atlas/requirements-linux-*.lock', 'feature-atlas/requirements-macos-*.lock',
     'feature-atlas/lib/*.py', 'feature-atlas/run.py',
     'feature-atlas/references/*.md', 'feature-atlas/ci/*.yml',
-    'feature-atlas/dart/pubspec.*', 'feature-atlas/dart/build.py',
+    'feature-atlas/dart/pubspec.yaml', 'feature-atlas/dart/pubspec.lock', 'feature-atlas/dart/build.py',
     'feature-atlas/dart/bin/worker.dart', 'feature-atlas/dart/README.md',
-    'examples/booking/*.json', 'examples/booking/*.md', 'examples/booking/src/*.py',
+    # A trial run can leave private drafts and imported reports next to the demo.
+    'examples/booking/FEATURES.md', 'examples/booking/README.md', 'examples/booking/feature-atlas.json',
+    'examples/booking/feature-atlas-symbols.json', 'examples/booking/feature-atlas-targets.json',
+    'examples/booking/design-input.json', 'examples/booking/src/booking.py', 'examples/booking/src/notices.py',
 )
 
 
@@ -77,12 +80,12 @@ def distribution(raw, requested):
 def host_root(path, distro):
     if not path or any(ord(c) < 32 for c in path):
         raise ValueError('Invalid project root')
-    if path.startswith('/') and not path.startswith('//'):
-        return path
     # Reject ambiguous per-drive current directories and keep parent traversal
     # visible to the same policy as Linux roots before abspath collapses it.
     if re.match(r'^[A-Za-z]:(?![\\/])', path) or '..' in path.replace('\\', '/').split('/'):
         raise ValueError('Use a specific path without drive-relative or parent traversal components')
+    if path.startswith('/') and not path.startswith('//'):
+        return path
     path = ntpath.abspath(path)
     if path.startswith('\\\\'):
         parts = path[2:].replace('\\', '/').split('/')

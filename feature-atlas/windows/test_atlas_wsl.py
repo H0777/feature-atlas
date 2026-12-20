@@ -30,9 +30,22 @@ class WslTests(unittest.TestCase):
                      r'\\wsl.localhost\ubuntu\home\me\demo'):
             self.assertEqual(host.host_root(path, 'Ubuntu'), '/home/me/demo')
         for path in (r'\\wsl$\Debian\home\me', r'\\host\share\project', '',
-                     r'C:project', r'C:\work\..\other', r'\\?\C:\example'):
+                     r'C:project', r'C:\work\..\other', r'\\?\C:\example', '/home/me/../other'):
             with self.assertRaises(ValueError):
                 host.host_root(path, 'Ubuntu')
+
+    def test_design_paths_and_stdin_are_forwarded(self):
+        args = ['design', 'context', '--spec', r'docs\published.json',
+                r'--memory=docs\one.json', '--memory', r'docs\اثنان.json']
+        self.assertEqual(guest.translate(args), [
+            'design', 'context', '--spec', 'docs/published.json',
+            '--memory=docs/one.json', '--memory', 'docs/اثنان.json'])
+        self.assertEqual(guest.translate(['--input', r'inputs\spec.json', '--input=-']),
+                         ['--input', 'inputs/spec.json', '--input=-'])
+        # Preserve traversal for rejection by the shared sidecar validator. No
+        # path conversion is allowed for session identifiers or --save names.
+        args = [r'--spec=..\draft.json', '--session', r'host\session', '--save', r'dir\draft.atlas.json']
+        self.assertEqual(guest.translate(args), ['--spec=../draft.json', *args[1:]])
 
     def test_abbreviated_install_options_never_trigger_install(self):
         with patch.object(subprocess, 'run') as run, patch('sys.stderr', new=io.StringIO()):
@@ -64,7 +77,9 @@ class WslTests(unittest.TestCase):
             for path in (guest.LAUNCHER, 'LICENSE', *host.SKILL_FILES,
                          'feature-atlas/install.py', 'scripts/map.py',
                          'feature-atlas/lib/atlas.py', 'feature-atlas/venv/secrets.py',
-                         'feature-atlas/dart/bin/atlas_dart', '.env', host.LINK):
+                         'feature-atlas/dart/bin/atlas_dart', '.env', host.LINK,
+                         'examples/booking/draft.atlas.json', 'examples/booking/private-notes.md',
+                         'examples/booking/src/unrelated.py', 'feature-atlas/dart/pubspec.backup'):
                 file = repo / path
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(host.TARGET.encode() if path == host.LINK else b'# text\r\n')

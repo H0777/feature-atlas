@@ -4,9 +4,11 @@ import hashlib
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import selectors
+import time
 import subprocess
 
-from atlas_cache import _app_source_slot, _approved_selection, _collect, _normalize_scopes, _safe_name
+from atlas_cache import _app_source_slot, _approved_selection, _collect, _fingerprint, _normalize_scopes, _safe_name
 
 _MAX_OUTPUT = 1 << 20
 _MAX_CHANGED = 1000
@@ -21,19 +23,39 @@ def _git(root, *args):
         raise ValueError('Git is required for committed diff selection')
     env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
     env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
-               GIT_OPTIONAL_LOCKS='0', GIT_NO_REPLACE_OBJECTS='1',
+               GIT_OPTIONAL_LOCKS='0', GIT_NO_REPLACE_OBJECTS='1', GIT_NO_LAZY_FETCH='1',
+               GIT_TERMINAL_PROMPT='0', GIT_ALLOW_PROTOCOL='', GIT_LITERAL_PATHSPECS='1',
                PATH='/usr/bin:/bin:/usr/local/bin')
+    command = [exe, '-C', str(root), '--no-optional-locks',
+               '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=' + os.devnull, *args]
+    # Stop the producer at the byte limit. Checking after communicate() would
+    # first buffer the entire tree listing, even for an excluded subtree.
+    output = bytearray()
+    deadline = time.monotonic() + 30
     try:
-        output = subprocess.run([exe, '-C', str(root), '--no-optional-locks',
-                                 '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=' + os.devnull,
-                                 *args],
-                                env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                check=True, timeout=30).stdout
+        with subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+            try:
+                with selectors.DefaultSelector() as ready:
+                    ready.register(process.stdout, selectors.EVENT_READ)
+                    while True:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0 or not ready.select(remaining):
+                            raise TimeoutError('Git metadata read timed out')
+                        chunk = os.read(process.stdout.fileno(), min(65536, _MAX_OUTPUT + 1 - len(output)))
+                        if not chunk:
+                            break
+                        output.extend(chunk)
+                        if len(output) > _MAX_OUTPUT:
+                            raise ValueError('Git changed-path output exceeds the safety limit')
+                if process.wait(timeout=max(0, deadline - time.monotonic())):
+                    raise subprocess.SubprocessError('Git command failed')
+            finally:
+                if process.poll() is None:
+                    process.kill()
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError('could not inspect the selected Git revisions in this checkout') from exc
-    if len(output) > _MAX_OUTPUT:
-        raise ValueError('Git changed-path output exceeds the safety limit')
-    return output
+    return bytes(output)
 
 
 def _ref(root, ref):
@@ -61,13 +83,14 @@ def _eligible(path, scopes, supported):
         return None
 
 
-def verify_checkout(root, head, scopes, supported):
+def verify_checkout(root, head, scopes, supported, *, engine=None, fingerprint=None):
     """Compare every selected byte to HEAD blobs, independent of Git's index.
 
     `git status` is not an adequate check: assume-unchanged can hide edits,
     ignored directories can hide source, and local clean filters may execute.
     Tree metadata and locally hashed approved bytes need none of those paths.
     """
+    scopes = _normalize_scopes(scopes)
     if _ref(root, 'HEAD') != head:
         raise ValueError('diff HEAD is not the selected checkout HEAD')
     algorithm = _git(root, 'rev-parse', '--show-object-format=storage').strip()
@@ -91,6 +114,8 @@ def verify_checkout(root, head, scopes, supported):
             committed[name] = oid.decode('ascii')
     with _approved_selection(root, scopes) as (_, root_fd, _, selected_scopes):
         inputs = _collect(root_fd, selected_scopes, supported)
+    if fingerprint is not None and _fingerprint(inputs, engine) != fingerprint:
+        raise ValueError('indexed source differs from the verified checkout; retry with a stable worktree')
     if set(inputs) != set(committed):
         raise ValueError('selected source differs from committed HEAD; commit or narrow the scope')
     for name, data in inputs.items():
@@ -116,7 +141,7 @@ def changes(root, expression, scopes, supported):
     normalized = _normalize_scopes(scopes)
     suffixes = frozenset((s if s.startswith('.') else '.' + s).lower() for s in supported)
     try:
-        top = _git(root, 'rev-parse', '--show-toplevel').decode('utf-8').strip()
+        top = _git(root, 'rev-parse', '--show-toplevel').decode('utf-8').removesuffix('\n')
     except UnicodeDecodeError as exc:
         raise ValueError('invalid Git checkout path') from exc
     if Path(top).resolve(strict=True) != root:
