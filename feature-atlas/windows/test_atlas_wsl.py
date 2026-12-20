@@ -14,6 +14,11 @@ import wsl_guest as guest
 
 
 class WslTests(unittest.TestCase):
+    def test_guard_paths(self):
+        self.assertEqual(guest.translate(["--claims", r"docs\facts.json", r"--answers=eval\ab.json"]),
+                         ["--claims", "docs/facts.json", "--answers=eval/ab.json"])
+        self.assertEqual(guest.translate(["--claims", "-"]), ["--claims", "-"])
+
     def test_distribution(self):
         rows = '  NAME          STATE           VERSION\r\n* Ubuntu-24.04  يعمل            2\r\n  Debian        Stopped         1\r\n'
         for encoding in ('utf-16-le', 'utf-8'):

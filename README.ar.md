@@ -4,7 +4,7 @@
 
 تتبّع الميزة من قرار موثّق في Markdown إلى الكود الذي ينفّذها. أو ابدأ من ملف تغيّر لتعرف أي ميزات تحتاج إلى مراجعة ولماذا.
 
-[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](skills/feature-atlas/SKILL.md) · [تغييرات 0.6.0](docs/validation-0.6.0.md) · [الإصدارات](https://github.com/H0777/feature-atlas/releases)
+[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](skills/feature-atlas/SKILL.md) · [تغييرات 0.7.0](docs/validation-0.7.0.md) · [الإصدارات](https://github.com/H0777/feature-atlas/releases)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">
@@ -28,7 +28,7 @@
 
 توجّه [تعليمات المهارة](skills/feature-atlas/SKILL.md) المساعد إلى ذكر مصدر كل ادعاء ونطاق الفحص، وشرح ما استنتجه وما بقي مجهولًا. جرّب حذف الاستدعاء من نسخة تجريبية وإعادة التحليل. هكذا يمكن كشف التعارض بين الخريطة القديمة والكود الحالي.
 
-[اقرأ أمثلة التحقق بالعربية](feature-atlas/references/usage-ar.md#تقليل-هلوسة-النماذج). يقيس `benchmark` دقة استخراج العلاقات. قياس انخفاض الهلوسة يحتاج إلى تقييم مستقل لإجابات النماذج.
+[اقرأ أمثلة التحقق بالعربية](feature-atlas/references/usage-ar.md#تقليل-هلوسة-النماذج). استخدم [فحص الادعاءات والمقارنة بين الإجابات](feature-atlas/references/usage-ar.md#التحقق-من-الادعاءات) لقياس الدقة والامتناع عن الجزم عند نقص الأدلة بصورة مستقلة عن دقة تحليل العلاقات.
 
 ## جرّب الخارطة وحدها
 
@@ -76,7 +76,7 @@ npx skills add H0777/feature-atlas --skill feature-atlas
 
 جرّب أن تسأل المساعد «إذا عدّلت ملف `src/notices.py` في مثال الحجز، ما الميزات التي أحتاج إلى إعادة اختبارها؟ افصل الروابط المباشرة عن استدعاءات الكود والميزات المخطط لها».
 
-يشرح [الإصدار 0.6.0](docs/validation-0.6.0.md) سبب الربط بين الدوال، ويقارن أثر التغييرات قبلها وبعدها، ويربط تقارير الاختبار بمراجعة التصميم. جرّب `feature-atlas benchmark` أو افتح [دليل الخريطة التفاعلية](feature-atlas/references/usage-ar.md#الخيارات-الجديدة).
+يشرح [الإصدار 0.7.0](docs/validation-0.7.0.md) سبب الربط بين الدوال، ويقارن أثر التغييرات قبلها وبعدها، ويربط تقارير الاختبار بمراجعة التصميم. جرّب `feature-atlas benchmark` أو افتح [دليل الخريطة التفاعلية](feature-atlas/references/usage-ar.md#الخيارات-الجديدة).
 
 اختبرنا **الإصدار السابق 0.5.0** على macOS وLinux بمعماريتَي ARM64 وx86_64، وعلى Windows Server 2025 مع Ubuntu عبر WSL 2. راجع [تفاصيل اختبارات الأنظمة والمساعدين](docs/validation-0.5.0.md).
 

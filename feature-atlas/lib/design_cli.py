@@ -162,6 +162,7 @@ def parse(argv):
             if 'compare' in op:
                 p.add_argument('--ui-language',choices=('ar','en'),default='en')
         if 'tests' in op:
+            p.add_argument('--ground',action='store_true')
             p.add_argument('--test-results')
             p.add_argument('--coverage')
     a = parser.parse_args(argv)

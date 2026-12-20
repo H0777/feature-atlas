@@ -98,7 +98,7 @@ def read_record():
 
 def options(a):
     for key,value in dict(format='json',analyzer=None,test_results=None,direction='both',analysis=None,semantic_image=None,semantic=False,explain=False,
-                          staged=False,working_tree=False,coverage=None,truth=None,ui_language='en').items():
+                          staged=False,working_tree=False,coverage=None,truth=None,answers=None,claims=None,strict=False,no_conflicts=False,source_only=False,ground=False,ui_language='en').items():
         if not hasattr(a,key):
             setattr(a,key,value)
     if a.format=='interactive' and a.cmd in ('trace','impact'):
@@ -114,13 +114,29 @@ def options(a):
             raise ValueError('--semantic needs a revision comparison')
     elif a.comparison_mode or a.direction!='both':
         raise ValueError('revision and direction options require impact')
+    if a.answers is not None:
+        if a.cmd!='benchmark' or not a.answers or a.truth is not None or a.scope:
+            raise ValueError('use benchmark --root ROOT --answers FILE alone')
+    if a.cmd=='guard':
+        if not a.claims or not a.scope or (a.strict and a.no_conflicts):
+            raise ValueError('guard needs --claims and --scope. Strict mode requires conflict checks')
+        if a.source_only:
+            if any((a.analyzer,a.analysis,a.dart_analyzer,a.test_results,a.coverage,getattr(a,'bindings',None))):
+                raise ValueError('--source-only cannot use analyzers, bindings or reports')
+        elif not a.dart_analyzer and not a.analyzer:
+            a.analyzer=['auto']
+    elif a.claims is not None or a.strict or a.no_conflicts or a.source_only:
+        raise ValueError('claim options require guard')
+    if a.ground and (not a.scope or a.cmd not in ('impact','trace','design','health','guard')
+                     or a.format!='json' or getattr(a,'snapshot',False)):
+        raise ValueError('--ground requires a scoped JSON query')
     if a.truth and a.cmd!='benchmark':
         raise ValueError('--truth requires benchmark')
     if a.explain and (a.cmd not in ('impact','trace') or not a.scope):
         raise ValueError('explain requires scoped trace or impact')
-    if a.coverage and (not a.scope or a.cmd not in ('trace','health','impact','design')
+    if a.coverage and (not a.scope or a.cmd not in ('trace','health','impact','design','guard')
                        or (a.cmd=='design' and a.stage!='verify') or getattr(a,'snapshot',False)):
-        raise ValueError('--coverage requires a scoped trace, impact, health or design verify')
+        raise ValueError('--coverage requires a scoped trace, impact, health, guard or design verify')
     if a.comparison_mode and (a.test_results or a.coverage):
         raise ValueError('use a scoped health or trace to import current evidence separately')
     if a.format=='interactive' and (a.cmd not in ('impact','health','trace','design') or not a.scope
@@ -146,12 +162,12 @@ def validate_options(a):
     line = getattr(a, 'line', None)
     tests = getattr(a, 'test_results', None)
     output_format = getattr(a, 'format', 'json')
-    for present, allowed, name in ((a.scope, ('index','impact','search','trace','sync','health','repair','design','benchmark','unresolved','suggest-bindings'), '--scope'),
+    for present, allowed, name in ((a.scope, ('index','impact','search','trace','sync','health','repair','design','benchmark','unresolved','suggest-bindings','guard'), '--scope'),
                                   (a.mermaid, ('trace','sync'), '--mermaid'), (a.feature is not None, ('trace','design','suggest-bindings'), '--feature'),
                                   (a.query is not None, ('search',), '--query'), (a.file is not None, ('impact',), '--file'),
-                                  (diff is not None, ('impact',), '--diff'), (bindings is not None, ('trace','impact','health','design','suggest-bindings'), '--bindings'),
+                                  (diff is not None, ('impact',), '--diff'), (bindings is not None, ('trace','impact','health','design','suggest-bindings','guard'), '--bindings'),
                                   (label is not None, ('impact',), '--symbol'), (line is not None, ('impact',), '--line'),
-                                  (tests is not None, ('trace','impact','health','design'), '--test-results'),
+                                  (tests is not None, ('trace','impact','health','design','guard'), '--test-results'),
                                   (output_format == 'html', ('trace','impact','health','design'), '--format html')):
         if present and a.cmd not in allowed:
             raise ValueError(name+' does not apply to this command')
@@ -240,7 +256,7 @@ def cache_base():
 
 def run(a):
     options(a)
-    if a.cmd=='benchmark' and not a.truth:
+    if a.cmd=='benchmark' and not a.truth and not a.answers:
         if a.root or a.scope:
             raise ValueError('use --truth for a project-specific benchmark')
         import accuracy
@@ -260,6 +276,11 @@ def run(a):
     root = raw.absolute(); home = Path.home().resolve()
     if '..' in raw.parts or root != root.resolve(strict=True) or root == home or root in home.parents or root == root.parent:
         raise ValueError('choose a specific nonsymlinked project root, not HOME or its ancestors')
+    if a.answers:
+        import answer_benchmark
+        from test_evidence import read_sidecar
+        with _directory(root) as fd:
+            return answer_benchmark.score(read_sidecar(fd,a.answers,4<<20))
     validate_options(a)
     impact_file = bridge.source_key(a.file) if a.cmd == 'impact' and a.file is not None else None
     if impact_file and (root / impact_file).resolve() != root / impact_file:
@@ -329,11 +350,23 @@ def run(a):
             result,q,related,meta,warnings=revisions.compare(a,root,st,m,bindings,engine,extract,cache_base())
             result['test_plan']=review.test_plan(q,related,{},a.limit)
             document=dict(map=summary(m),graph=meta,result=result,warnings=warnings)
+            if a.ground:
+                import grounding
+                document['grounding']=grounding.boundaries({},document)
             if a.format=='interactive':
                 import explorer
                 document['explorer']=explorer.model(q)
             return document
-        if a.scope:
+        extensions=backend.SUPPORTED
+        if a.source_only:
+            import atlas_cache
+            extensions=atlas_cache.CODE_SUFFIXES
+            engine='atlas-source-v1'
+            with atlas_cache._approved_selection(root,a.scope,expected_root_stat=st) as (_,fd,_,scopes):
+                inputs=atlas_cache._collect(fd,scopes,extensions)
+                meta=dict(indexed=False,engine=engine,files=len(inputs),fingerprint=atlas_cache._fingerprint(inputs,engine))
+                del inputs
+        elif a.scope:
             from atlas_cache import get_index
             if getattr(a, 'diff', None) is not None:
                 change_set = git_changes.changes(root, a.diff, a.scope, backend.SUPPORTED)
@@ -425,7 +458,7 @@ def run(a):
             result=precision.diagnostics(q,a.cmd,a.limit,offset,a.feature)
             if invalid_bindings:
                 result['unmatched_bindings']=invalid_bindings
-        elif a.cmd=='health':
+        elif a.cmd in ('health','guard'):
             result = {}
             related = set(m['features'])
         elif a.cmd=='design':
@@ -483,6 +516,14 @@ def run(a):
             if change_set is not None:
                 git_changes.verify_checkout(root,change_set['head'],a.scope,backend.SUPPORTED,
                                             engine=engine,fingerprint=meta['fingerprint'])
+        if a.ground or a.cmd=='guard':
+            import grounding
+            document['grounding']=grounding.boundaries(selected,document)
+            if a.cmd=='guard':
+                document['result']=grounding.check(a,root_fd,root,st,extensions,document,q,selected,sys.stdin.buffer)
+                if ledger('diagnose')['map_digest']!=m['map_digest']:
+                    raise ValueError('map changed during guard')
+                return document
         if a.cmd=='design':
             return design.execute(root, st, q, meta, selected, document)
         if a.cmd=='health':
@@ -512,8 +553,14 @@ def main():
                'health diagnoses links, proposes tests and compares snapshots. '
                'repair previews a JSON mapping of missing feature IDs to replacement files on stdin. '
                'Writing requires both --writer-approved and --expect.')
-    p.add_argument('cmd',choices=('read','check','init','apply','index','trace','impact','search','sync','doctor','cleanup','health','repair','benchmark','unresolved','suggest-bindings','explain'))
+    p.add_argument('cmd',choices=('read','check','init','apply','index','trace','impact','search','sync','doctor','cleanup','health','repair','benchmark','unresolved','suggest-bindings','explain','guard'))
     p.add_argument('--version',action='version',version='Feature Atlas '+release.VERSION)
+    p.add_argument('--ground',action='store_true',help='Mark unknown runtime and evidence boundaries in scoped JSON')
+    p.add_argument('--source-only',action='store_true',help='Check only source citations across eligible code extensions without parsing')
+    p.add_argument('--claims',help='guard v1 propositions, scoped JSON file or - for stdin')
+    p.add_argument('--no-conflicts',action='store_true',help='Skip peer conflicts in exploratory guard')
+    p.add_argument('--strict',action='store_true',help='Require pins and exit 2 on unsupported claims')
+    p.add_argument('--answers',help='Score paired Y/N/U model answers offline')
     p.add_argument('--truth',help='Explicit JSON array of labelled callers for benchmark')
     p.add_argument('--direction',choices=('both','callers','dependencies'),default='both')
     p.add_argument('--analysis',choices=('structural','semantic','auto'))
@@ -549,7 +596,11 @@ def main():
             return
     else:
         a=p.parse_args()
-    if a.cmd=='benchmark' and not a.truth and sys.argv[1:]!=['benchmark']:
+    if a.cmd=='benchmark' and a.answers is not None:
+        expected=p.parse_args(['benchmark','--root='+str(a.root),'--answers='+a.answers])
+        if not a.root or vars(a)!=vars(expected):
+            p.error('use benchmark --root ROOT --answers FILE alone')
+    elif a.cmd=='benchmark' and not a.truth and sys.argv[1:]!=['benchmark']:
         p.error('use benchmark alone, or supply --truth, --root and --scope')
     if a.cmd == 'doctor' and sys.argv[1:] != ['doctor']:
         p.error('doctor inspects this installation only. Use health --root ... --scope ... for a project')
@@ -568,6 +619,8 @@ def main():
             print(json.dumps(document,ensure_ascii=False,sort_keys=True))
     except (OSError,ValueError,TypeError,KeyError,RuntimeError,ImportError,IndexError,AttributeError,subprocess.SubprocessError) as exc:
         p.exit(1,'feature-atlas: '+str(exc)+'\n')
+    if a.cmd=='guard' and a.strict and not document['result']['all_supported']:
+        p.exit(2)
     if (a.cmd=='doctor' and not document['ok']) or (a.cmd=='cleanup' and document['failed']):
         p.exit(1)
 

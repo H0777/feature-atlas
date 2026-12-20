@@ -37,6 +37,8 @@ A controlled regression in [test_precision.py](../feature-atlas/lib/test_precisi
 
 ## Measure the effect on model answers
 
+Use the [optional claim guard and offline scorer](validation-0.7.0.md). Record individual answers before running the scorer. A negative statement about test history requires its own evidence.
+
 Prepare questions with independently reviewed answers, including missing implementations, stale bindings, ambiguous names and partial scopes. Run each in fresh sessions with the same model, revision, sampling settings, tools and budget, once with the skill and once without it. Randomize the order and have reviewers blind to the condition score individual factual claims.
 
 Report unsupported claims divided by all factual claims, incorrect citations, correct answers to answerable questions, appropriate abstentions and unnecessary refusals. Publish counts, sample size and uncertainty. A model can lower unsupported claims simply by saying less. Track completeness as well. The extraction benchmark measures labelled code relationships. It supplies no percentage reduction in model hallucinations.
