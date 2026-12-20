@@ -1,4 +1,5 @@
 """Real native CLI, including the packaged Python parser and disposable checkouts."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ class Native(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.base = Path(temp.name)
+        self.base = Path(temp.name).resolve()
         self.project = self.base / 'تجربة حجز Windows'
         shutil.copytree(TOOL.parent / 'examples/booking', self.project)
         self.env = dict(os.environ, LOCALAPPDATA=str(self.base), USERPROFILE=str(self.base))
@@ -35,6 +36,11 @@ class Native(unittest.TestCase):
         report = self.cli('install', '--check')
         self.assertTrue(report['ok'])
         self.assertIn('windows-x86_64', report['lock'])
+
+    def test_concurrent_doctor(self):
+        with ThreadPoolExecutor(max_workers=3) as workers:
+            results = list(workers.map(self.cli, ['doctor'] * 3))
+        self.assertTrue(all(r['ok'] and r['checks']['sandbox'] for r in results))
 
     def test_isolation_and_project(self):
         state = self.cli('doctor')

@@ -12,6 +12,7 @@ import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/diagnostic/diagnostic.dart';
 import 'package:analyzer/file_system/memory_file_system.dart';
 import 'package:ffi/ffi.dart';
+import 'package:path/path.dart' as paths_api;
 
 const root = '/selected/';
 typedef Key = (String, String, int);
@@ -280,6 +281,25 @@ void _linuxConfine() {
 // Activate the same irreversible process-local confinement as the Graphify
 // worker. The analyzer uses no host paths, including paths named in imports.
 void confine() {
+  if (Platform.isWindows) {
+    // The parent supplies an AppContainer at process creation. Check the
+    // current process token before accepting any request bytes.
+    final query = DynamicLibrary.open('advapi32.dll').lookupFunction<
+        Int32 Function(IntPtr, Uint32, Pointer<Uint32>, Uint32, Pointer<Uint32>),
+        int Function(int, int, Pointer<Uint32>, int, Pointer<Uint32>)
+    >('GetTokenInformation');
+    final flag = calloc<Uint32>();
+    final length = calloc<Uint32>();
+    try {
+      if (query(-4, 29, flag, 4, length) == 0 || flag.value != 1) {
+        throw StateError('Windows AppContainer required');
+      }
+    } finally {
+      calloc.free(flag);
+      calloc.free(length);
+    }
+    return;
+  }
   if (Platform.isLinux) {
     _linuxConfine();
     return;
@@ -308,7 +328,9 @@ Future<void> runWorker(String sdkData) async {
   final request = jsonDecode(await stdin.transform(utf8.decoder).join()) as Map;
   final files = (request['files'] as Map).cast<String, String>();
   final package = request['package'] as String?;
-  final fs = MemoryResourceProvider();
+  final fs = MemoryResourceProvider(
+    context: paths_api.Context(style: paths_api.Style.posix, current: '/'),
+  );
   final sdk =
       jsonDecode(utf8.decode(gzip.decode(base64Decode(sdkData)))) as Map;
   for (final entry in sdk.entries) {

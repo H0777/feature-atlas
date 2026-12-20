@@ -13,7 +13,7 @@ import sys
 
 import graph_backend as base
 
-_WORKER = Path(__file__).resolve().parents[1] / 'dart' / 'bin' / 'atlas_dart'
+_WORKER = Path(__file__).resolve().parents[1] / 'dart' / 'bin' / ('atlas_dart.exe' if os.name == 'nt' else 'atlas_dart')
 _SCOPE = 'Dart analyzer resolved only selected sources and SDK libraries; external packages and dynamic calls may be missing.'
 _PARTIAL = 'Dart analyzer reported errors; the structural graph is partial.'
 _RELATIONS = {'imports', 'calls', 'contains', 'inherits', 'implements', 'mixes_in', 'instantiates'}
@@ -21,7 +21,7 @@ SUPPORTED = base.SUPPORTED
 
 
 def available():
-    if sys.platform not in ('linux', 'darwin'):
+    if sys.platform not in ('linux', 'darwin', 'win32'):
         return False
     try:
         st = _WORKER.lstat()
@@ -31,6 +31,12 @@ def available():
         # A checkout copied between hosts can contain a stale AOT binary.
         # The build emits a native, 64-bit little-endian ELF or Mach-O.
         with _WORKER.open('rb') as stream:
+            if sys.platform == 'win32':
+                header = stream.read(64)
+                if len(header) != 64 or header[:2] != b'MZ':
+                    return False
+                stream.seek(int.from_bytes(header[60:], 'little'))
+                return stream.read(6) == b'PE\x00\x00\x64\x86'
             header = stream.read(20)
         machine = os.uname().machine
         if sys.platform == 'linux':
@@ -132,9 +138,13 @@ def _project(doc, sources):
 def _analyze(sources, package):
     payload = json.dumps({'files': sources, 'package': package}, ensure_ascii=False).encode()
     try:
-        job = subprocess.run([str(_WORKER)], input=payload, cwd='/',
-                             env={'HOME': '/', 'TMPDIR': '/', 'PATH': ''}, umask=0o077,
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120)
+        if os.name == 'nt':
+            import win_guard
+            job = win_guard.run_dart(_WORKER, payload)
+        else:
+            job = subprocess.run([str(_WORKER)], input=payload, cwd='/',
+                                 env={'HOME': '/', 'TMPDIR': '/', 'PATH': ''}, umask=0o077,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120)
     except (OSError, subprocess.TimeoutExpired):
         raise RuntimeError('Offline Dart analyzer failed to start or timed out') from None
     if job.returncode or len(job.stdout) > base.MAX_GRAPH_BYTES:

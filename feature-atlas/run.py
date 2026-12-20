@@ -31,7 +31,7 @@ def command(args, system):
 
 def main(args):
     if not args or args[0] in ('-h', '--help'):
-        print('run.py [--distro NAME] install [--check] [--wheelhouse DIR]\n'
+        print('run.py [--distro NAME] install [--check] [--wheelhouse DIR] [--register]\n'
               'run.py [--distro NAME] doctor\n'
               'run.py [--distro NAME] COMMAND --root PROJECT [ATLAS OPTIONS]\n'
               'Windows runs natively by default. Use --distro NAME only for WSL 2.')

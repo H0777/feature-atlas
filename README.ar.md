@@ -62,7 +62,21 @@ python3.14 -IB feature-atlas/run.py doctor
 
 </div>
 
-حدّد للمساعد المسار المطلق للمشغّل في مجلد الأداة الموثوق. أضف `--register` لأمر التثبيت فقط إذا أردت روابط دائمة للأمر والمهارة. راجع [صلاحيات المشروع والروابط والتنظيف](docs/safe-setup.md#الاستخدام-مع-مشروع) و[متطلبات العزل والتشغيل على Windows عبر WSL 2](feature-atlas/references/usage-ar.md).
+**على Windows x64** يعمل المحرّك مباشرة من PowerShell دون WSL. استخدم حزمة Windows ZIP ونسخة CPython القياسية بمعمارية x64 من سلسلة 3.12 ابتداءً من 3.12.6 أو سلسلة 3.13 أو 3.14. نفّذ من جذر الحزمة بعد فكّها
+
+<div dir="ltr">
+
+```powershell
+py -3 -IB .\feature-atlas\run.py install
+py -3 -IB .\feature-atlas\run.py doctor
+py -3 -IB .\feature-atlas\run.py trace --root .\examples\booking --scope src --analyzer auto --feature confirm-booking
+```
+
+</div>
+
+أضف `--register` لأمر التثبيت على Windows إذا أردت نسخ المهارة إلى `%USERPROFILE%\.agents\skills\feature-atlas`. لا يتغيّر PATH. يبقى WSL 2 اختياريًا عبر `--distro Ubuntu` قبل الأمر.
+
+حدّد للمساعد المسار المطلق للمشغّل في مجلد الأداة الموثوق. على Linux وmacOS أضف `--register` لأمر التثبيت فقط إذا أردت روابط دائمة للأمر والمهارة. راجع [صلاحيات المشروع والروابط والتنظيف](docs/safe-setup.md#الاستخدام-مع-مشروع) و[متطلبات العزل والتشغيل على Windows](feature-atlas/references/usage-ar.md).
 
 **هل المحرّك مثبّت لديك؟** إذا أردت إضافة التعليمات فقط، يمكنك استخدام [أداة Skills](https://github.com/vercel-labs/skills) بدلاً من خيار `--register`. حدّد للمساعد المسار الكامل للمشغّل الموثوق.
 
@@ -138,7 +152,7 @@ DEMO=examples/booking
 - **عندي تقرير اختبارات، شلون أستخدمه؟** يستورد <code dir="ltr">--test-results</code> تقريراً يطابق نسخة المشروع ونطاق الفحص. حتى لو كانت النتيجة `passed`، فهذا ما ورد في التقرير؛ Atlas ما شغّل الاختبار ولا تحقّق منه.
 - **ما عندي خارطة بعد.** يقدر `index` يفهرس ملفات الكود اللي تحدّدها من دون خارطة. أمّا `search` و`trace` من دون <code dir="ltr">--scope</code> فيقرآن الخارطة فقط.
 
-اختَر ملفات أو مجلدات المصدر المسموح لك بفحصها فقط. إذا ما ظهر استدعاء، فهذا ما ينفي احتمال التأثّر. يستفيد المحرك من التحليل السابق للملفات المؤهلة ويعيد ربط النطاق بعد التعديل. يختبر [مسار التحقق](.github/workflows/validation.yml) المحرّك في أربع بيئات ويشغّل عميل Windows مع WSL 2. في [دليل Atlas](feature-atlas/references/usage-ar.md) تفاصيل حدود الفحص وربط الميزة بدالة محدّدة ورسوم Mermaid.
+اختَر ملفات أو مجلدات المصدر المسموح لك بفحصها فقط. إذا ما ظهر استدعاء، فهذا ما ينفي احتمال التأثّر. يستفيد المحرك من التحليل السابق للملفات المؤهلة ويعيد ربط النطاق بعد التعديل. يختبر [مسار التحقق](.github/workflows/validation.yml) المحرّك على Windows مباشرة بثلاثة إصدارات من Python وفي أربع بيئات Linux وmacOS ويفحص جسر WSL 2 الاختياري. في [دليل Atlas](feature-atlas/references/usage-ar.md) تفاصيل حدود الفحص وربط الميزة بدالة محدّدة ورسوم Mermaid.
 
 ## استخدم الخارطة في مشروعك
 

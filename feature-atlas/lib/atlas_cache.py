@@ -133,7 +133,7 @@ def _absolute(path):
     path = Path(path)
     if '..' in path.parts:
         raise ValueError('parent traversal in root/cache path is not allowed')
-    return path.absolute()
+    return path.absolute() if os.name == 'nt' else Path('/').joinpath(*path.absolute().parts[1:])
 
 
 def _mkdir_at(fd, name):

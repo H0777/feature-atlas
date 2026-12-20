@@ -187,8 +187,16 @@ def _worker():
         def flush(self):
             pass
 
+    # The Windows Server AppContainer can deny even the NUL device.
+    class Discard:
+        def write(self, text):
+            return len(text)
+
+        def flush(self):
+            pass
+
     notices = Notices()
-    with open(os.devnull, "w") as quiet, contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(notices):
+    with contextlib.redirect_stdout(Discard()), contextlib.redirect_stderr(notices):
         raw = upstream.extract([Path(n) for n in names], root=root, cache_root=work, parallel=False)
     graph = _project(raw, frozenset(names))
     if raw.get("failed_sources") or raw.get("skipped_sources"):

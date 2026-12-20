@@ -6,9 +6,24 @@ interfaces and mixins from analyzer elements. It uses a memory filesystem
 containing the selected files and SDK library sources embedded at build time.
 It reads no project package metadata. It never runs the analyzed application,
 builder scripts or plugins. Before any input is read the worker activates
-the macOS sandbox or a Linux seccomp filter synchronized across all Dart
+the macOS sandbox, verifies its Windows AppContainer token or enables a Linux seccomp filter synchronized across all Dart
 runtime threads. Linux allows in-process threads while denying file opens,
 socket creation and child processes. A failed sandbox stops analysis.
+
+## Build locally on Windows x64
+
+After native setup, run in PowerShell from this directory with a trusted Dart
+3.12.2 SDK. Set $sdk to the SDK directory. Skip the first pub command when
+all locked dependencies are already cached. The generated bin/atlas_dart.exe
+is local to this installation. Each invocation runs a temporary copy inside
+a separate Windows AppContainer, without requiring WSL or Docker.
+
+~~~powershell
+$sdk = 'C:\Tools\dart-sdk'
+& "$sdk\bin\dart.exe" --disable-analytics pub get --enforce-lockfile
+py -3 -IB build.py $sdk
+..\venv\Scripts\python.exe -IB -X utf8 -m unittest discover -s ..\lib -p test_dart_backend.py
+~~~
 
 ## Build locally on macOS or Linux
 

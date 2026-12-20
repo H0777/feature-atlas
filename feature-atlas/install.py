@@ -256,7 +256,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--check', action='store_true', help='Check prerequisites without installing.')
     parser.add_argument('--register', action='store_true',
-                        help='Link skill files in ~/.agents/skills and the CLI in ~/.local/bin.')
+                        help='Copy skill files to ~/.agents/skills on Windows. On Unix, link the skill there and CLI in ~/.local/bin.')
     parser.add_argument('--wheelhouse', metavar='DIR',
                         help='Use a local wheel directory with no package index access.')
     parser.add_argument('--distro', metavar='NAME', help='Windows only. Select the WSL 2 distribution.')

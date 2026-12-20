@@ -29,13 +29,14 @@ Extract into a new user-owned directory. Keep the launcher outside the inspected
 
 ## Set up a trusted tool checkout
 
-Use the **root of this trusted release**, outside projects you intend to analyze. Keep the files together. The native package uses the relative link from `feature-atlas/lib/living_map.py` to `scripts/map.py`. Extract a tar archive with links and executable permissions preserved on Unix. The Windows bridge also accepts a checkout with that link stored as plain text.
+Use the **root of this trusted release**, outside projects you intend to analyze. Keep the files together. The native package uses the relative link from `feature-atlas/lib/living_map.py` to `scripts/map.py`. Extract a tar archive with links and executable permissions preserved on Unix. The Windows ZIP carries a plain-text link target and loads the original scripts/map.py.
 
 | Host | Analyzer | Requirements |
 | --- | --- | --- |
 | macOS, Apple Silicon or Intel | Local process | macOS sandbox, 64-bit CPython 3.14 with GIL, venv and ensurepip |
 | Linux, arm64 or x86_64 | Local process | Same Python build, glibc 2.17+, [Landlock ABI 3+](https://docs.kernel.org/userspace-api/landlock.html) enabled, libseccomp.so.2 |
-| Windows 10 or 11 | [WSL 2 bridge](windows/README.md) | Windows Python 3.9+, [WSL 2](https://learn.microsoft.com/windows/wsl/install) with a Linux distribution meeting the Linux requirements |
+| Windows x64 | [Native PowerShell](windows/README.md) | Standard x64 CPython 3.12.6+ within 3.12, 3.13 or 3.14, local NTFS, AppContainer |
+| Windows (optional) | [WSL 2 bridge](windows/README.md) | Windows Python 3.9+, [WSL 2](https://learn.microsoft.com/windows/wsl/install) with a Linux distribution meeting the Linux requirements |
 
 The standalone Markdown CLI `scripts/map.py` runs separately with Python 3.9+. The code analyzer needs its own interpreter and sandbox. On Debian and Ubuntu, the library package is `libseccomp2`. Install the venv support for your Python build. Use a regular user account. A failed isolation check stops setup. Git is needed for `impact --diff`. Build the [optional Dart worker](dart/README.md) on the host where the engine runs.
 
@@ -49,16 +50,16 @@ ATLAS="$(pwd -P)/feature-atlas/bin/feature-atlas"
 DEMO="$(pwd -P)/examples/booking"
 ```
 
-On Windows, select a distribution reported by `wsl.exe --list --verbose`. Omit `--distro Ubuntu` to use the default. Keep the active installation inside the Linux home.
+On Windows x64 use PowerShell directly. To run in WSL 2 explicitly, insert `--distro Ubuntu` before each command, substituting your distribution name.
 
 ```powershell
-py -3 -IB .\feature-atlas\run.py --distro Ubuntu install --check
-py -3 -IB .\feature-atlas\run.py --distro Ubuntu install
-py -3 -IB .\feature-atlas\run.py --distro Ubuntu doctor
-py -3 -IB .\feature-atlas\run.py --distro Ubuntu trace --root '.\examples\booking' --scope src --analyzer auto --feature confirm-booking
+py -3 -IB .\feature-atlas\run.py install --check
+py -3 -IB .\feature-atlas\run.py install
+py -3 -IB .\feature-atlas\run.py doctor
+py -3 -IB .\feature-atlas\run.py trace --root '.\examples\booking' --scope src --analyzer auto --feature confirm-booking
 ```
 
-The installer (`feature-atlas/install.py`) selects the architecture, checks confinement and creates or validates a private venv. It runs a synthetic booking trace before reporting success. Add `--wheelhouse DIR` after `install` to use local wheels for the engine platform without network access. Otherwise it downloads pinned wheels from PyPI. On macOS or Linux, `install --register` links the command into `~/.local/bin` and the three skill files into `~/.agents/skills/feature-atlas`. It refuses collisions. Ensure the directory is on PATH. Windows users can point their harness at the trusted bridge described in the [Windows guide](windows/README.md). Skill discovery and permission to run a local command depend on the harness.
+The installer (`feature-atlas/install.py`) selects the architecture, checks confinement and creates or validates a private venv. It runs a synthetic booking trace before reporting success. Add `--wheelhouse DIR` after `install` to use local wheels for the engine platform without network access. Otherwise it downloads pinned wheels from PyPI. On macOS or Linux, `install --register` links the command into `~/.local/bin` and the three skill files into `~/.agents/skills/feature-atlas`. It refuses collisions. Ensure the directory is on PATH. On Windows `--register` copies the skill files without changing PATH. Give your harness the absolute path to run.py as described in the [Windows guide](windows/README.md). Skill discovery and permission to run a local command depend on the harness.
 
 The lock contains the wheels used by this structural adapter, not the full upstream Graphify CLI. `pip check` reports omitted dependencies of the full distribution; use the Atlas tests below to verify this subset. The adapter targets [Graphify v0.9.127](https://github.com/Graphify-Labs/graphify/releases/tag/v0.9.127), commit `0d369afe6710eb9dd22366fcca1ee28024083235`; its package name on [PyPI](https://pypi.org/project/graphifyy/0.9.127/) is `graphifyy`. This repository does not vendor upstream code or wheels. Keep this environment separate from the project you inspect. If the tool checkout moves, recreate the virtual environment.
 
@@ -133,7 +134,7 @@ The original map records a source **file**. For an exact symbol, add a separate,
 
 `--test-results relative/report.json` is optional for `trace`, `impact` and `health` with an approved code scope. The report is **imported, not executed or certified**; its `scope_fingerprint` and `checkout_id` must equal the values from a fresh `index --scope ...` for that checkout. The schema is `{"version":1,"scope_fingerprint":"<64 hex>","checkout_id":"<64 hex>","runs":[{"feature":"confirm-booking","test":"test_confirmation","status":"passed","file":"src/test_booking.py"}]}`. Replace both placeholders with exact values, supply a single-link regular JSON file, and keep test names free of secrets. `passed`, `failed`, and `skipped` are reported separately, including zero results; for `impact --diff`, report counts consider all eligible changed files even when `--limit` hides some entries. **`--limit` bounds impact displays, not `test_evidence.features`: all related imported test runs (up to the report's 500-run cap) remain visible so failures are not hidden.** In exact-symbol queries, unbound file/neighbor candidates are related with their uncertainty retained, not treated as exact bindings. No status changes `acceptance_proven: false`. The test file name is a reported reference, not proof that Atlas opened or ran it.
 
-JSON is the default stdout format. Add `--format html` to `trace`, `health` or `impact` for a local, escaped, script-free HTML view on stdout; write it only to an owner-approved destination if needed. The [validation workflow](../.github/workflows/validation.yml) uses synthetic projects on both architectures of macOS and Linux and exercises the Windows ZIP through WSL 2. See the [0.8.0 changes and validation plan](../docs/validation-0.8.0.md).
+JSON is the default stdout format. Add `--format html` to `trace`, `health` or `impact` for a local, escaped, script-free HTML view on stdout; write it only to an owner-approved destination if needed. The [validation workflow](../.github/workflows/validation.yml) uses synthetic projects on both architectures of macOS and Linux and tests the Windows ZIP natively and through WSL 2. See the [0.8.0 changes and validation plan](../docs/validation-0.8.0.md).
 
 ## Use a different project
 

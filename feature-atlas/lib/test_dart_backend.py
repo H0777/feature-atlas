@@ -41,7 +41,7 @@ class Validation(unittest.TestCase):
                     with (self.subTest(target=target, host=(system, machine)),
                           mock.patch.object(dart, '_WORKER', binary),
                           mock.patch.object(sys, 'platform', system),
-                          mock.patch.object(os, 'uname', return_value=SimpleNamespace(machine=machine))):
+                          mock.patch.object(os, 'uname', create=True, return_value=SimpleNamespace(machine=machine))):
                         self.assertEqual(dart.available(), target == (system, machine))
 
     def test_missing_worker_does_not_degrade_silently(self):
@@ -133,7 +133,10 @@ class Integration(unittest.TestCase):
         graph = dart.extract(self.root, ['lib/f.dart'])
         self.assertIn(dart._PARTIAL, graph['warnings'])
         self.assertNotIn('BAD_SOURCE', json.dumps(graph))
-        (self.root / 'lib/copy.dart').symlink_to(self.root / 'lib/f.dart')
+        if os.name == 'nt':
+            os.link(self.root / 'lib/f.dart', self.root / 'lib/copy.dart')
+        else:
+            (self.root / 'lib/copy.dart').symlink_to(self.root / 'lib/f.dart')
         with self.assertRaises(ValueError):
             dart.extract(self.root, ['lib/copy.dart'])
 

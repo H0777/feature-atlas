@@ -1,4 +1,4 @@
-"""Opt-in semantic providers. Only immutable local images on a local Unix socket."""
+"""Opt-in semantic providers. Only immutable local images on a local socket or named pipe."""
 
 from collections import defaultdict
 import hashlib
@@ -27,30 +27,44 @@ FALLBACK = "Semantic provider unavailable for part of the selected scope. Struct
 def invoke(image, payload):
     if not re.fullmatch("sha256:[0-9a-f]{64}", image):
         raise ValueError("use a full local image ID, sha256: followed by 64 lowercase hex digits")
-    paths = [
-        "/usr/bin/docker",
-        "/usr/local/bin/docker",
-        "/Applications/Docker.app/Contents/Resources/bin/docker",
-    ]
-    cli = next((p for p in paths if Path(p).is_file()), None)
-    socket = next(
-        (
-            p
-            for p in [
-                Path.home() / ".docker/run/docker.sock",
-                Path("/var/run/docker.sock"),
-                Path("/run/user") / str(os.getuid()) / "docker.sock",
-            ]
-            if p.is_socket()
-        ),
-        None,
-    )
-    if not cli or not socket:
-        raise ValueError("local Docker socket or client unavailable")
+    if os.name == "nt":
+        paths = [Path(os.environ["ProgramFiles"]) / "Docker/Docker/resources/bin/docker.exe",
+                 Path(os.environ["LOCALAPPDATA"]) / "Programs/DockerDesktop/resources/bin/docker.exe"]
+        cli = next((p for p in paths if p.is_absolute() and p.is_file()), None)
+        if not cli:
+            raise ValueError("local Docker Desktop client unavailable")
+        endpoint = "npipe:////./pipe/dockerDesktopLinuxEngine"
+        cwd = str(cli.parent)
+        env = {key: os.environ[key] for key in ("SystemRoot", "USERPROFILE", "LOCALAPPDATA")}
+        env["PATH"] = str(Path(env["SystemRoot"]) / "System32")
+    else:
+        paths = [
+            "/usr/bin/docker",
+            "/usr/local/bin/docker",
+            "/Applications/Docker.app/Contents/Resources/bin/docker",
+        ]
+        cli = next((p for p in paths if Path(p).is_file()), None)
+        socket = next(
+            (
+                p
+                for p in [
+                    Path.home() / ".docker/run/docker.sock",
+                    Path("/var/run/docker.sock"),
+                    Path("/run/user") / str(os.getuid()) / "docker.sock",
+                ]
+                if p.is_socket()
+            ),
+            None,
+        )
+        if not cli or not socket:
+            raise ValueError("local Docker socket or client unavailable")
+        endpoint = "unix://" + str(socket)
+        cwd = "/"
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(Path.home())}
     cmd = [
         cli,
         "--host",
-        "unix://" + str(socket),
+        endpoint,
         "run",
         "-i",
         "--rm",
@@ -72,12 +86,12 @@ def invoke(image, payload):
         image,
         "-IBS",
         "-c",
-        WORKER.read_text(),
+        WORKER.read_text(encoding="utf-8"),
     ]
     output = subprocess.run(
         cmd,
-        cwd="/",
-        env={"PATH": "/usr/bin:/bin", "HOME": str(Path.home())},
+        cwd=cwd,
+        env=env,
         input=json.dumps(payload, ensure_ascii=False).encode(),
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,

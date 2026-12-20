@@ -1,4 +1,29 @@
-# Feature Atlas from Windows with WSL 2
+# Native Windows x64
+
+[Verify the Windows archive](../README.md#verify-the-release) and extract into a new, private local NTFS directory outside the project. Use an ordinary Windows account with a standard python.org x64 installation including venv and ensurepip.
+
+**Windows x64** runs directly from PowerShell without WSL. Use the Windows ZIP and standard 64-bit CPython 3.12.6 or later in the 3.12 series, 3.13 or 3.14. From the extracted release root run
+
+```powershell
+py -3 -IB .\feature-atlas\run.py install
+py -3 -IB .\feature-atlas\run.py doctor
+py -3 -IB .\feature-atlas\run.py trace --root .\examples\booking --scope src --analyzer auto --feature confirm-booking
+```
+
+Add `--register` to the Windows install command to copy the skill to `%USERPROFILE%\.agents\skills\feature-atlas`. See [native setup and the optional WSL 2 bridge](#optional-wsl-2-bridge).
+
+Use `install --check` first for a preflight. For offline setup use `install --wheelhouse DIR` with all wheels from the matching requirements-windows lock. The parser runs in a Windows AppContainer with no additional capabilities and child processes blocked. The installer and doctor test it. Do not bypass a failed check. Keep the tool directory private and in place. To upgrade, start with a fresh extraction and retire any older registered copy after checking its contents.
+
+Give the agent the absolute path to run.py and an explicit project root. Use local paths, avoiding junctions, alternate data streams, UNC shares and redirected directories. Keep paths short on systems with the traditional Windows path limit. Use `py -3 -IB .\feature-atlas\run.py cleanup` to remove eligible cached snapshots. The registration option never overwrites a different skill or edits PATH. To unregister, remove only the registered copy after checking its contents.
+
+## Optional analyzers
+
+The [Dart worker](../dart/README.md) builds directly on Windows x64. The separate
+container-based semantic providers need an existing local Linux container engine
+and a trusted, preloaded immutable image. Windows uses the Docker Desktop Linux
+engine named pipe. Standard structural analysis does not require Docker or WSL.
+
+## Optional WSL 2 bridge
 
 This optional bridge runs the Linux CLI from a Windows terminal. Register the [three skill files](../../skills/feature-atlas/) separately in your Windows agent and set the trusted bridge path. Use a complete, **trusted** release or checkout, separate from the project you inspect. Both the bridge and the Linux installer execute code from that checkout.
 

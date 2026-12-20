@@ -52,7 +52,17 @@ python3.14 -IB feature-atlas/run.py install
 python3.14 -IB feature-atlas/run.py doctor
 ```
 
-Use the absolute launcher path in the verified tool directory. Only add `--register` to the install command if you want persistent command and skill links. [Review links, project permissions and cleanup](docs/safe-setup.md) before use. See [setup and isolation requirements](feature-atlas/README.md#set-up-a-trusted-tool-checkout) or use the [Windows launcher with WSL 2](feature-atlas/windows/README.md).
+**Windows x64** runs directly from PowerShell without WSL. Use the Windows ZIP and standard 64-bit CPython 3.12.6 or later in the 3.12 series, 3.13 or 3.14. From the extracted release root run
+
+```powershell
+py -3 -IB .\feature-atlas\run.py install
+py -3 -IB .\feature-atlas\run.py doctor
+py -3 -IB .\feature-atlas\run.py trace --root .\examples\booking --scope src --analyzer auto --feature confirm-booking
+```
+
+Add `--register` to the Windows install command to copy the skill to `%USERPROFILE%\.agents\skills\feature-atlas`. See [native setup and the optional WSL 2 bridge](feature-atlas/windows/README.md).
+
+Use the absolute launcher path in the verified tool directory. On macOS and Linux only add `--register` to the install command if you want persistent command and skill links. [Review links, project permissions and cleanup](docs/safe-setup.md) before use. See [setup and isolation requirements](feature-atlas/README.md#set-up-a-trusted-tool-checkout).
 
 **Already have the CLI?** You can install just the instructions with the [Skills CLI](https://github.com/vercel-labs/skills). Use this as an alternative to `--register` and give the agent the trusted launcher's absolute path.
 
@@ -116,7 +126,7 @@ Use `"$ATLAS" doctor` to check the installation. Run `"$ATLAS" health --root "$D
 - **Bring test results to a review:** `--test-results` imports a matching report. Atlas doesn't run or certify those tests, even if a row says `passed`.
 - **Explore code without a map:** `index` can index a selected scope on its own. Without `--scope`, `search` and `trace` consult only the product map.
 
-Choose only source files or directories you're authorized to inspect. A missing edge doesn't rule out impact. Atlas reuses eligible file parses after an edit, then resolves links across the selected scope. The [validation workflow](.github/workflows/validation.yml) tests four native builds and the Windows client with WSL 2. The [Atlas guide](feature-atlas/README.md) covers parser limits, exact-symbol lookups and Mermaid diagrams.
+Choose only source files or directories you're authorized to inspect. A missing edge doesn't rule out impact. Atlas reuses eligible file parses after an edit, then resolves links across the selected scope. The [validation workflow](.github/workflows/validation.yml) tests Windows x64 on three Python releases, four Linux and macOS builds and the optional WSL 2 bridge. The [Atlas guide](feature-atlas/README.md) covers parser limits, exact-symbol lookups and Mermaid diagrams.
 
 ## Keep a map in your project
 

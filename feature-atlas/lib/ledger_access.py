@@ -1,4 +1,4 @@
-"""Rooted access to the unchanged Living Feature Map engine (POSIX).
+"""Rooted access to the unchanged Living Feature Map engine.
 
 Only the short-lived isolated worker runs in the checkout. Its import path and
 script come from this installation, never from the selected project.
@@ -61,8 +61,15 @@ def _root_path(root):
 @contextmanager
 def _directory(parts, start=None):
     """Walk components individually: O_NOFOLLOW only applies to the final name."""
-    if os.name == 'nt' and start is None:
-        with os.directory(Path(*parts)) as fd:
+    if os.name == 'nt':
+        with ExitStack() as stack:
+            fd = start
+            if start is None:
+                fd = stack.enter_context(os.directory(Path(*parts)))
+            else:
+                for part in parts:
+                    fd = os.open(part, _DIR, dir_fd=fd)
+                    stack.callback(os.close, fd)
             yield fd
         return
     fd = os.open('/', _DIR) if start is None else os.dup(start)

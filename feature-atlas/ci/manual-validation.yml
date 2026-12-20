@@ -68,6 +68,25 @@ jobs:
           $env:GIT_CONFIG_KEY_0 = 'core.autocrlf'
           $env:GIT_CONFIG_VALUE_0 = 'false'
           python -IB -m unittest discover -s feature-atlas/lib -p test_git_changes.py -v
+          python -IB feature-atlas/run.py benchmark > "$env:RUNNER_TEMP/benchmark.json"
+          python -IB -c 'import json,sys; b=json.load(open(sys.argv[1])); assert all(b["checks"].values()) and b["repeat_equal"] and b["edit_detected"] and b["edited_equals_clean"]' "$env:RUNNER_TEMP/benchmark.json"
+      - name: Test the optional native Dart worker
+        if: matrix.python == '3.14'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $sdk = "$env:RUNNER_TEMP/dart-sdk"
+          $zip = "$env:RUNNER_TEMP/dart.zip"
+          curl.exe --retry 3 -fLsS 'https://storage.googleapis.com/dart-archive/channels/stable/release/3.12.2/sdk/dartsdk-windows-x64-release.zip' -o $zip
+          if ((Get-FileHash $zip).Hash -ne '77fd96c823ed09a85e58209a2c5f16b0fc02e5ed4f3e3d46fddf4be763d498d6') { throw 'Unexpected Dart SDK digest' }
+          tar.exe -xf $zip -C $env:RUNNER_TEMP
+          Set-Location -LiteralPath (Get-Item "$env:RUNNER_TEMP/unpacked/feature-atlas-*").FullName
+          Push-Location feature-atlas/dart
+          & "$sdk/bin/dart.exe" --disable-analytics pub get --enforce-lockfile
+          python -IB build.py $sdk
+          Pop-Location
+          & ./feature-atlas/venv/Scripts/python.exe -IB -X utf8 -m unittest discover -s feature-atlas/lib -p test_dart_backend.py -v
   windows-client:
     # No WSL guest is provisioned by this job. See windows/README.md for a live check.
     runs-on: windows-2025

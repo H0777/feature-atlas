@@ -15,7 +15,7 @@ This package contains instructions only. Use the user's verified **Feature Atlas
 
 The user verifies the archive before extraction with GitHub CLI. For macOS or Linux the check is `gh attestation verify feature-atlas-0.9.0.tar.gz --repo H0777/feature-atlas --source-ref refs/tags/v0.9.0 --signer-workflow H0777/feature-atlas/.github/workflows/release.yml`. For Windows substitute `feature-atlas-0.9.0-windows.zip`. Stop on failure. This checks the release origin. It cannot authenticate a modified installation.
 
-In the examples, replace `feature-atlas` with the verified absolute launcher path. Avoid shell aliases and project-local executables. For Windows use the trusted PowerShell bridge with WSL 2 and `$PWD.Path` for the checkout. Check `--version` and `doctor` before the first query. Require matching skill and engine versions, `ok: true`, and working isolation. Report failures and stop. Never bypass the sandbox. See `target`, `sandbox_detail` and `failed` for diagnostics.
+In the examples, replace `feature-atlas` with the verified absolute launcher path. Avoid shell aliases and project-local executables. On Windows x64 use the verified Windows Python launcher with `-3 -IB` and the absolute path to `feature-atlas/run.py`, then the command. Use `$PWD.Path` for the checkout. Only add `--distro NAME` before the command if the user chose WSL 2. Check `--version` and `doctor` before the first query. Require matching skill and engine versions, `ok: true`, and working isolation. Report failures and stop. Never bypass the sandbox. See `target`, `sandbox_detail` and `failed` for diagnostics.
 
 ## Select the project
 

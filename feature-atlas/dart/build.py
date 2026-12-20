@@ -13,13 +13,13 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
     sdk = args.sdk.expanduser().resolve(strict=True)
-    dart = sdk / 'bin/dart'
+    dart = sdk / ('bin/dart.exe' if os.name == 'nt' else 'bin/dart')
     tool = root / '.dart_tool'
     tool.mkdir(exist_ok=True)
     home = tool / 'home'
     home.mkdir(exist_ok=True)
     env = dict(os.environ, HOME=str(home),
-               PUB_CACHE=os.environ.get("PUB_CACHE", str(Path.home() / '.pub-cache')))
+               PUB_CACHE=os.environ.get("PUB_CACHE", (str(Path(os.environ['LOCALAPPDATA']) / 'Pub/Cache') if os.name == 'nt' else str(Path.home() / '.pub-cache'))))
     def run(*cmd):
         subprocess.run([dart, '--disable-analytics', *cmd], cwd=root, env=env, check=True)
     run('pub', 'get', '--offline', '--enforce-lockfile')
@@ -29,12 +29,13 @@ def main():
             files[item.relative_to(sdk).as_posix()] = item.read_text(encoding="utf-8")
     data = base64.b64encode(gzip.compress(json.dumps(files).encode(), mtime=0)).decode()
     generated = tool / 'main.g.dart'
-    temp = root / 'bin/atlas_dart.new'
+    suffix = '.exe' if os.name == 'nt' else ''
+    temp = root / ('bin/atlas_dart.new' + suffix)
     try:
         generated.write_text("import '../bin/worker.dart';\n"
                              f"Future<void> main() => runWorker('{data}');\n")
         run('compile', 'exe', str(generated), '-o', str(temp))
-        os.replace(temp, root / 'bin/atlas_dart')
+        os.replace(temp, root / ('bin/atlas_dart' + suffix))
     finally:
         generated.unlink(missing_ok=True)
         temp.unlink(missing_ok=True)

@@ -68,7 +68,7 @@ def probe():
         if result.returncode:
             return False, 'macOS sandbox unavailable or failed its file access checks.'
         return True, 'macOS sandbox active in the probe worker'
-    except (AttributeError, ImportError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
+    except (AttributeError, ImportError, ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
         return False, 'Sandbox check failed: ' + str(exc)
 
 

@@ -11,6 +11,7 @@ import msvcrt
 import os
 from pathlib import Path
 import shutil
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,7 @@ P, SIZE = c.c_void_p, c.c_size_t
 kernel = c.WinDLL('kernel32', use_last_error=True)
 userenv = c.WinDLL('userenv', use_last_error=True)
 advapi = c.WinDLL('advapi32', use_last_error=True)
+kernel.CreateMutexW.restype = P
 BASE = Path(__file__).resolve().parent
 RUNTIME = BASE.parent / 'venv/worker'
 
@@ -46,12 +48,31 @@ def check(success):
 
 @contextmanager
 def identity(runtime, *, launch=False):
-    # Derivation needs no persistent AppContainer profile or user registration.
+    # One random identity per installation. Serialize profile creation and
+    # deletion across CLI invocations, including after an abandoned mutex.
+    marker = runtime/'identity'
+    if not launch:
+        with marker.open('xb') as stream:
+            stream.write(secrets.token_bytes(32))
+    name = 'FeatureAtlas.' + hashlib.sha256(marker.read_bytes()).hexdigest()[:32]
+    with ExitStack() as stack:
+        if launch:
+            mutex = P(kernel.CreateMutexW(None, False, 'Global\\' + name))
+            check(mutex)
+            stack.callback(kernel.CloseHandle, mutex)
+            if kernel.WaitForSingleObject(mutex, 120000) not in (0, 0x80):
+                raise TimeoutError('Windows parser is busy')
+            stack.callback(kernel.ReleaseMutex, mutex)
+        yield stack.enter_context(_profile(name, launch))
+
+
+@contextmanager
+def _profile(name, launch):
     sid, text = P(), w.LPWSTR()
-    name = 'FeatureAtlas.' + hashlib.sha256(str(runtime).encode()).hexdigest()[:32]
     if launch:
         result = userenv.CreateAppContainerProfile(name, name, name, None, 0, c.byref(sid))
-    else:
+    # A terminated invocation may have left this installation's profile.
+    if not launch or result & 0xffffffff == 0x800700b7:
         result = userenv.DeriveAppContainerSidFromAppContainerName(name, c.byref(sid))
     if result != 0:
         raise RuntimeError('Windows could not derive the parser AppContainer SID')
@@ -119,7 +140,12 @@ def _launch(runtime, corpus, scratch, sid, handles, mode):
         proc = Process()
         exe = str(runtime/'python.exe')
         script = runtime/'engine'/('win_guard.py' if mode == '--probe' else 'graph_backend.py')
-        line = c.create_unicode_buffer(subprocess.list2cmdline([exe,'-IBS','-X','utf8',str(script),mode]))
+        if mode == '--dart':
+            exe = str(runtime/'atlas_dart.exe')
+            args = [exe]
+        else:
+            args = [exe, '-IBS', '-X', 'utf8', str(script), mode]
+        line = c.create_unicode_buffer(subprocess.list2cmdline(args))
         env = dict(SystemRoot=os.environ['SystemRoot'], TMPDIR=scratch, TMP=scratch, TEMP=scratch,
                    HOME=scratch, USERPROFILE=scratch, LOCALAPPDATA=scratch, PATH=runtime)
         block = c.create_unicode_buffer(''.join(f'{k}={v}\0' for k,v in sorted(env.items()))+'\0')
@@ -161,6 +187,18 @@ def run(corpus, scratch, payload, runtime=RUNTIME, mode='--worker'):
         return subprocess.CompletedProcess([], code, output, streams[2].read(4096))
 
 
+def run_dart(binary, payload):
+    with tempfile.TemporaryDirectory(prefix='atlas-dart-') as folder:
+        base = Path(folder).resolve()
+        runtime, source, work = base/'worker', base/'source', base/'tmp'
+        for path in (runtime, source, work):
+            path.mkdir(mode=0o700)
+        shutil.copyfile(binary, runtime/'atlas_dart.exe')
+        with identity(runtime) as (_, sid):
+            grant(runtime, sid, 'RX')
+        return run(source, work, payload, runtime, '--dart')
+
+
 def require_container():
     token, flag, length = P(), w.DWORD(), w.DWORD()
     check(advapi.OpenProcessToken(P(-1), 8, c.byref(token)))
@@ -176,7 +214,12 @@ def probe():
     with tempfile.TemporaryDirectory(prefix='atlas-win-') as folder:
         base = Path(folder).resolve()
         runtime = RUNTIME
-        if not runtime.is_dir():
+        if runtime.is_dir():
+            for file in BASE.glob('*.py'):
+                if file.name != 'living_map.py' and not file.is_symlink() and (
+                        runtime/'engine'/file.name).read_bytes() != file.read_bytes():
+                    return False, 'Parser copy mismatch. Install in a new release directory.'
+        else:
             runtime = base/'worker'
             prepare(runtime)
         source, work = base/'source', base/'tmp'

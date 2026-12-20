@@ -7,3 +7,4 @@ environment:
 dependencies:
   analyzer: 10.1.0
   ffi: 2.2.0
+  path: 1.9.1

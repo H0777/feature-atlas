@@ -1,3 +1,5 @@
 .dart_tool/
 bin/atlas_dart
 bin/atlas_dart.new
+bin/atlas_dart.exe
+bin/atlas_dart.new.exe

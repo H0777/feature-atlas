@@ -31,7 +31,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Release verification failed' }
 | --- | --- |
 | macOS على Apple Silicon أو Intel | CPython 3.14 بمعمارية 64 بت مع GIL وvenv وensurepip وعزل macOS |
 | Linux على ARM64 أو x86_64 | نسخة Python نفسها مع glibc 2.17 أو أحدث وlibseccomp.so.2 وتفعيل [Landlock ABI 3 أو أحدث](https://docs.kernel.org/userspace-api/landlock.html) |
-| Windows 10 أو 11 | Python 3.9 أو أحدث على Windows وتوزيعة [WSL 2](https://learn.microsoft.com/windows/wsl/install) بحساب عادي تستوفي متطلبات Linux |
+| Windows x64 | CPython 3.12.6+ ضمن سلسلة 3.12 أو 3.13 أو 3.14 مع AppContainer وNTFS |
+| جسر WSL الاختياري | Python 3.9 أو أحدث على Windows وتوزيعة [WSL 2](https://learn.microsoft.com/windows/wsl/install) بحساب عادي تستوفي متطلبات Linux |
 
 ### macOS وLinux
 
@@ -47,20 +48,27 @@ python3.14 -IB feature-atlas/run.py doctor
 
 ### Windows عبر PowerShell
 
-فكّ حزمة ZIP على Windows. استخدم `wsl.exe --list --verbose` لمعرفة اسم التوزيعة وإصدارها. استبدل Ubuntu باسم توزيعتك أو احذف `--distro Ubuntu` لاستخدام التوزيعة الافتراضية. يحتاج الضيف إلى `/usr/bin/python3` من الإصدار 3.9 فأحدث وإلى `python3.14` في `/usr/bin` أو `/usr/local/bin`.
+**على Windows x64** يعمل المحرّك مباشرة من PowerShell دون WSL. استخدم حزمة Windows ZIP ونسخة CPython القياسية بمعمارية x64 من سلسلة 3.12 ابتداءً من 3.12.6 أو سلسلة 3.13 أو 3.14. نفّذ من جذر الحزمة بعد فكّها
+
+<div dir="ltr">
 
 ```powershell
-py -3 -IB .\feature-atlas\run.py --distro Ubuntu install --check
-py -3 -IB .\feature-atlas\run.py --distro Ubuntu install
-py -3 -IB .\feature-atlas\run.py --distro Ubuntu doctor
-py -3 -IB .\feature-atlas\run.py --distro Ubuntu trace --root '.\examples\booking' --scope src --analyzer auto --feature confirm-booking
+py -3 -IB .\feature-atlas\run.py install
+py -3 -IB .\feature-atlas\run.py doctor
+py -3 -IB .\feature-atlas\run.py trace --root .\examples\booking --scope src --analyzer auto --feature confirm-booking
 ```
 
-يشغّل Windows المحرّك في مجلد خاص داخل WSL 2. يمكنك تحديد المشروع بمسار مثل `C:\Projects\Booking` أو مسار Linux مطلق. إذا رفض نظام ملفات القرص المشترك عمليات القفل أو التحقّق من المسارات، استخدم نسخة المشروع داخل نظام ملفات Linux. مرّر المسارات التابعة للمشروع بصيغة `src/notices.py`. يظل تسجيل المهارة في أدوات Windows يدوياً. استخدم المجلد `skills/feature-atlas` كاملاً بما فيه ملف الترخيص وحدّد للمساعد المسار الموثوق للمشغّل.
+</div>
+
+أضف `--register` لأمر التثبيت على Windows إذا أردت نسخ المهارة إلى `%USERPROFILE%\.agents\skills\feature-atlas`. لا يتغيّر PATH. يبقى WSL 2 اختياريًا عبر `--distro Ubuntu` قبل الأمر.
+
+استخدم مجلدًا محليًا خاصًا على NTFS. يتحقّق `doctor` من عزل المحلّل في AppContainer. إذا فشل العزل يتوقف التشغيل. يعتمد التشغيل الاختياري عبر WSL 2 على توزيعة تستوفي متطلبات Linux.
+
+عند اختيار `--distro` يشغّل Windows المحرّك في مجلد خاص داخل WSL 2. يمكنك تحديد المشروع بمسار مثل `C:\Projects\Booking` أو مسار Linux مطلق. إذا رفض نظام ملفات القرص المشترك عمليات القفل أو التحقّق من المسارات، استخدم نسخة المشروع داخل نظام ملفات Linux. مرّر المسارات التابعة للمشروع بصيغة `src/notices.py`. يظل تسجيل المهارة في أدوات Windows يدوياً. استخدم المجلد `skills/feature-atlas` كاملاً بما فيه ملف الترخيص وحدّد للمساعد المسار الموثوق للمشغّل.
 
 ### التحقق والتشغيل دون إنترنت
 
-يختار المثبّت ملف الاعتماد وفق النظام والمعالج ويتحقق من بصمات الحزم ويجرّب تتبّع الحجز. يحتاج التثبيت الأول إلى PyPI، أو مرّر `--wheelhouse DIR` بعد `install` إذا كانت لديك الحزم الموافقة لملف القفل. يحتاج Windows حزم Linux الخاصة بمعمارية التوزيعة. لا يتطلب التحليل اتصالاً بالشبكة. تحتاج مقارنة التغييرات إلى Git، ويُبنى محلّل Dart الدلالي الاختياري على نظام تشغيل المحرّك نفسه.
+يختار المثبّت ملف الاعتماد وفق النظام والمعالج ويتحقق من بصمات الحزم ويجرّب تتبّع الحجز. يحتاج التثبيت الأول إلى PyPI، أو مرّر `--wheelhouse DIR` بعد `install` إذا كانت لديك الحزم الموافقة لملف القفل. يحتاج التشغيل الأصلي حزم Windows x64 الموافقة لإصدار Python. يحتاج جسر WSL حزم Linux الخاصة بمعمارية التوزيعة. لا يتطلب التحليل اتصالاً بالشبكة. تحتاج مقارنة التغييرات إلى Git، ويُبنى محلّل Dart الدلالي الاختياري على نظام تشغيل المحرّك نفسه.
 
 بعد التثبيت تأكد من تطابق إصدار المهارة والمحرك مع `0.9.0` ومن أن `ok` تساوي `true`. يفحص `doctor` بيئة التشغيل دون فحص المشروع ولا يثبت أصالة الحزمة. يعرض في `target` النظام والمعالج، وفي `sandbox_detail` نتيجة اختبار العزل داخل عملية مؤقتة. إذا فشل الاختبار، استخدم نظاماً يوفّر العزل المطلوب. تعمل أداة Markdown المستقلة `scripts/map.py` مع Python 3.9 أو أحدث دون محرّك التحليل.
 
@@ -86,7 +94,7 @@ feature-atlas health --root "$DEMO" --scope src --analyzer auto --bindings featu
 
 ### تجربة على نسخة خاصة من مثال الحجز
 
-من جذر حزمة المحرّك الموثوقة، استخدم الأوامر التالية على macOS أو Linux. ينشئ المثال مجلداً مؤقتاً وملفّين جديدين داخله. على Windows مرّر الأوامر إلى مشغّل WSL كما في قسم التثبيت.
+من جذر حزمة المحرّك الموثوقة، استخدم الأوامر التالية على macOS أو Linux. ينشئ المثال مجلداً مؤقتاً وملفّين جديدين داخله. على Windows مرّر أوامر المحرّك إلى مشغّل Python كما في قسم التثبيت.
 
 ```sh
 DEMO="$(mktemp -d)"
