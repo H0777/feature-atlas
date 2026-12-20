@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -20,6 +21,16 @@ _RELATIONS = {'imports', 'calls', 'contains', 'inherits', 'implements', 'mixes_i
 SUPPORTED = base.SUPPORTED
 
 
+@lru_cache(maxsize=1)
+def _windows_ready(binary, modified, size):
+    # The Windows Server AppContainer can start the PE but deny the Dart VM
+    # access to its embedded snapshot. Test startup before selecting it in
+    # auto mode. Never retry outside confinement or send project data here.
+    from win_guard import run_dart
+    job = run_dart(binary, b'{"probe":true}')
+    return job.returncode == 0 and job.stdout == b'atlas-dart-ready'
+
+
 def available():
     if sys.platform not in ('linux', 'darwin', 'win32'):
         return False
@@ -29,14 +40,16 @@ def available():
                 _WORKER.resolve() == _WORKER and os.access(_WORKER, os.X_OK)):
             return False
         # A checkout copied between hosts can contain a stale AOT binary.
-        # The build emits a native, 64-bit little-endian ELF or Mach-O.
+        # Accept only the expected native architecture.
         with _WORKER.open('rb') as stream:
             if sys.platform == 'win32':
                 header = stream.read(64)
                 if len(header) != 64 or header[:2] != b'MZ':
                     return False
                 stream.seek(int.from_bytes(header[60:], 'little'))
-                return stream.read(6) == b'PE\x00\x00\x64\x86'
+                if stream.read(6) != b'PE\x00\x00\x64\x86':
+                    return False
+                return _windows_ready(_WORKER, st.st_mtime_ns, st.st_size)
             header = stream.read(20)
         machine = os.uname().machine
         if sys.platform == 'linux':
@@ -46,7 +59,7 @@ def available():
         return (header.startswith(b'\xcf\xfa\xed\xfe') and
                 int.from_bytes(header[4:8], 'little') ==
                 {'x86_64': 0x01000007, 'arm64': 0x0100000c}.get(machine))
-    except OSError:
+    except (OSError, RuntimeError, subprocess.SubprocessError):
         return False
 
 

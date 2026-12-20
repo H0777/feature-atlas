@@ -580,7 +580,7 @@ def _remove_windows_stage(parent, name):
         if not os.private(stage):
             raise ValueError('cache staging ACL must be private')
         path = os.path_of(stage)
-    shutil.rmtree(path)
+    shutil.rmtree(os.extended(path))
 
 
 @contextmanager
@@ -748,7 +748,7 @@ def _snapshot(parent, parent_fd, inputs, lock):
                 with _opened('source', _DIR, stage_fd) as fd:
                     _populate(fd, tree)
                     _same_cache_directory(source, fd)
-                    yield source
+                    yield os.extended(source)
         return
     with _opened(name, _DIR, parent_fd) as stage_fd:
         with _guarded_stage(parent_fd, stage_fd, lock, name):

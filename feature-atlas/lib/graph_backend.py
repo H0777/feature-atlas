@@ -149,6 +149,10 @@ def _worker():
         if request.get("flow"):
             from flow_facts import observe
     root, work = Path.cwd(), Path(os.environ["TMPDIR"])
+    if os.name == "nt":
+        # Use the absolute extended path supplied by our isolated launcher.
+        # Windows relative file opens retain MAX_PATH even inside a deep stage.
+        root = Path(os.environ["ATLAS_CORPUS"])
     _confine(work, root)
     sys.path.pop(0)
     # Python 3.14 knows the venv prefix even with -S. Add its two trusted
@@ -159,7 +163,7 @@ def _worker():
             sys.path.append(site_packages)
     _verify_runtime()
     if request.get("plugins"):
-        graph = build(request["files"], adapters, MAX_NODES, MAX_EDGES, MAX_LABEL, _OutputLimit, observe if request.get("flow") else None)
+        graph = build(request["files"], adapters, MAX_NODES, MAX_EDGES, MAX_LABEL, _OutputLimit, observe if request.get("flow") else None, root=root)
         payload = json.dumps({"graph": graph, "facts": {}, "reused": 0},
                              separators=(",", ":"), ensure_ascii=False).encode()
         if len(payload) > MAX_GRAPH_BYTES:
@@ -197,7 +201,13 @@ def _worker():
 
     notices = Notices()
     with contextlib.redirect_stdout(Discard()), contextlib.redirect_stderr(notices):
-        raw = upstream.extract([Path(n) for n in names], root=root, cache_root=work, parallel=False)
+        # Keep relative parser IDs stable across builds. Absolute snapshot
+        # paths are needed only for inputs over the legacy Windows path limit.
+        paths = [root / n if os.name == "nt" and len(str(root / n).encode("utf-16-le")) >= 520
+                 else Path(n) for n in names]
+        if os.name == "nt" and not any(p.is_absolute() for p in paths):
+            root = Path.cwd()
+        raw = upstream.extract(paths, root=root, cache_root=work, parallel=False)
     graph = _project(raw, frozenset(names))
     if raw.get("failed_sources") or raw.get("skipped_sources"):
         graph.setdefault("warnings", []).append("Graphify did not extract every selected source file.")

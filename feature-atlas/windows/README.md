@@ -10,15 +10,18 @@ py -3 -IB .\feature-atlas\run.py doctor
 py -3 -IB .\feature-atlas\run.py trace --root .\examples\booking --scope src --analyzer auto --feature confirm-booking
 ```
 
-Add `--register` to the Windows install command to copy the skill to `%USERPROFILE%\.agents\skills\feature-atlas`. See [native setup and the optional WSL 2 bridge](#optional-wsl-2-bridge).
+Add `--register` to the Windows install command to copy the skill to `%USERPROFILE%\.agents\skills\feature-atlas`. For WSL see the [optional bridge](#optional-wsl-2-bridge).
 
 Use `install --check` first for a preflight. For offline setup use `install --wheelhouse DIR` with all wheels from the matching requirements-windows lock. The parser runs in a Windows AppContainer with no additional capabilities and child processes blocked. The installer and doctor test it. Do not bypass a failed check. Keep the tool directory private and in place. To upgrade, start with a fresh extraction and retire any older registered copy after checking its contents.
 
-Give the agent the absolute path to run.py and an explicit project root. Use local paths, avoiding junctions, alternate data streams, UNC shares and redirected directories. Keep paths short on systems with the traditional Windows path limit. Use `py -3 -IB .\feature-atlas\run.py cleanup` to remove eligible cached snapshots. The registration option never overwrites a different skill or edits PATH. To unregister, remove only the registered copy after checking its contents.
+Give the agent the absolute path to run.py and an explicit project root. Use local paths, avoiding junctions, alternate data streams, UNC shares and redirected directories. Keep paths short on systems with the traditional Windows path limit. Use `py -3 -IB .\feature-atlas\run.py cleanup` to remove eligible cached snapshots. If your agent only searches CODEX_HOME/skills, place one verified skill copy there instead of registering twice. The registration option never overwrites a different skill or edits PATH. To unregister, remove only the registered copy after checking its contents.
 
 ## Optional analyzers
 
-The [Dart worker](../dart/README.md) builds directly on Windows x64. The separate
+The optional [Dart worker](../dart/README.md) runs on Windows 11 x64.
+Check dart_analyzer_available in doctor after building. Hosted Windows Server
+runners block the Dart VM from loading its snapshot inside AppContainer.
+The default structural analyzer remains usable there. The separate
 container-based semantic providers need an existing local Linux container engine
 and a trusted, preloaded immutable image. Windows uses the Docker Desktop Linux
 engine named pipe. Standard structural analysis does not require Docker or WSL.

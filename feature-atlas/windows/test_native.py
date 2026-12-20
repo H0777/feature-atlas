@@ -76,6 +76,17 @@ class Native(unittest.TestCase):
         audit = self.cli('audit', *args, '--mode','strict','--suggest','--input','-', data=request)
         self.assertEqual(audit['result']['evidence'][0]['flow']['single_literal'], 'true')
 
+    def test_deep_snapshot_both_parsers(self):
+        # The checkout is short enough for legacy Windows, but the internal
+        # cache key and staging directories push the copy beyond MAX_PATH.
+        deep = self.project/'src'/('nested-path/' * 10)
+        deep.mkdir(parents=True)
+        (deep/'handler.py').write_text('def handler(): return True\n')
+        for options in ((), ('--analyzer','auto')):
+            result = self.cli('index','--root',self.project,'--scope',
+                              deep.relative_to(self.project),*options)
+            self.assertGreaterEqual(result['graph']['nodes'], 2)
+
     def test_review_files_and_map_update(self):
         draft = ('design','draft','--root',self.project,'--feature','confirm-booking',
                  '--input','design-input.json','--save','draft.atlas.json')

@@ -44,6 +44,22 @@ class Validation(unittest.TestCase):
                           mock.patch.object(os, 'uname', create=True, return_value=SimpleNamespace(machine=machine))):
                         self.assertEqual(dart.available(), target == (system, machine))
 
+    @unittest.skipUnless(os.name == 'nt' and dart._WORKER.is_file(), 'native Windows Dart build')
+    def test_windows_worker_startup_and_selection(self):
+        import win_guard
+        result = win_guard.run_dart(dart._WORKER, b'{"probe":true}')
+        if result.returncode == 255 and result.stdout.startswith(b'Usage: dartvm'):
+            # Known hosted Windows Server restriction. On desktop, a startup
+            # failure must fail this test. Never accept other errors.
+            self.assertNotEqual(sys.getwindowsversion().product_type, 1)
+            self.assertFalse(dart.available())
+            with self.assertRaisesRegex(RuntimeError, 'unavailable'):
+                dart.extract(Path.cwd(), ['a.dart'])
+        else:
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, b'atlas-dart-ready')
+            self.assertTrue(dart.available())
+
     def test_missing_worker_does_not_degrade_silently(self):
         with mock.patch.object(dart, 'available', return_value=False):
             with self.assertRaisesRegex(RuntimeError, 'unavailable'):

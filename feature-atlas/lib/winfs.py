@@ -48,8 +48,16 @@ def component(name):
     return name
 
 
+def extended(path):
+    # Only for canonical local paths obtained from pinned handles. Never
+    # apply the Win32 normalization bypass to raw user input.
+    if not re.fullmatch(r'[A-Za-z]:\\', path.anchor) or '..' in path.parts:
+        raise ValueError('expected an absolute local path')
+    return Path('\\\\?\\' + str(path))
+
+
 def _path(parent, name):
-    return path_of(parent) / component(name)
+    return extended(path_of(parent)) / component(name)
 
 
 def stat(name, *, dir_fd=None, follow_symlinks=True):
@@ -148,7 +156,7 @@ def mkdir(name, mode, *, dir_fd):
 
 
 def scandir(fd):
-    return os.scandir(path_of(fd))
+    return os.scandir(extended(path_of(fd)))
 
 
 def unlink(name, *, dir_fd):

@@ -68,9 +68,10 @@ jobs:
           $env:GIT_CONFIG_KEY_0 = 'core.autocrlf'
           $env:GIT_CONFIG_VALUE_0 = 'false'
           python -IB -m unittest discover -s feature-atlas/lib -p test_git_changes.py -v
+          python -IB -X utf8 -m unittest discover -s feature-atlas/lib -p test_incremental.py -v
           python -IB feature-atlas/run.py benchmark > "$env:RUNNER_TEMP/benchmark.json"
           python -IB -c 'import json,sys; b=json.load(open(sys.argv[1])); assert all(b["checks"].values()) and b["repeat_equal"] and b["edit_detected"] and b["edited_equals_clean"]' "$env:RUNNER_TEMP/benchmark.json"
-      - name: Test the optional native Dart worker
+      - name: Check isolated Dart startup and run integration tests where supported
         if: matrix.python == '3.14'
         shell: pwsh
         run: |
@@ -86,6 +87,7 @@ jobs:
           & "$sdk/bin/dart.exe" --disable-analytics pub get --enforce-lockfile
           python -IB build.py $sdk
           Pop-Location
+          if (!(Test-Path feature-atlas/dart/bin/atlas_dart.exe)) { throw 'Missing Dart build' }
           & ./feature-atlas/venv/Scripts/python.exe -IB -X utf8 -m unittest discover -s feature-atlas/lib -p test_dart_backend.py -v
   windows-client:
     # No WSL guest is provisioned by this job. See windows/README.md for a live check.

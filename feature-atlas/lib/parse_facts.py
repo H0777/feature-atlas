@@ -72,6 +72,9 @@ class FileFacts:
         self.budget = MAX_FACT_BYTES
 
     def _convert(self, path, data, root, loading):
+        if Path(path).is_absolute():
+            # Never cache file identities that embed an ephemeral worker path.
+            raise ValueError
         name = Path(path).as_posix()
         if name not in self.names or not isinstance(data, dict):
             raise ValueError
@@ -79,6 +82,9 @@ class FileFacts:
         candidate = json.loads(json.dumps(data, allow_nan=False))
         if not candidate.keys() <= {'nodes', 'edges', 'raw_calls', 'go_imports', 'go_type_table'}:
             raise ValueError
+        table = candidate.get('go_type_table')
+        if os.name == 'nt' and isinstance(table, dict) and isinstance(table.get('path'), str):
+            table['path'] = table['path'].replace(chr(92), '/')
         if 'go_type_table' in candidate and candidate['go_type_table'] != {
                 'path': name, 'table': {}, 'package_vars': {}, 'package_path': None}:
             raise ValueError
@@ -95,8 +101,10 @@ class FileFacts:
             for row in values:
                 if not isinstance(row, dict) or not required <= row.keys() <= allowed:
                     raise ValueError
-                if os.name == 'nt' and isinstance(row.get('source_file'), str):
-                    row['source_file'] = row['source_file'].replace(chr(92), '/')
+                if os.name == 'nt':
+                    for key in ('source_file', 'origin_file'):
+                        if isinstance(row.get(key), str):
+                            row[key] = row[key].replace(chr(92), '/')
                 if field == 'nodes' and row.get('file_type') != 'code':
                     raise ValueError
                 if field != 'nodes' and row.get('source_file') != name:

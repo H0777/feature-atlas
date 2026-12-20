@@ -313,7 +313,7 @@ class Graph:
                     edges=[dict(source=s, target=t, relation=r, confidence=c) for s,t,r,c in sorted(self.edges)])
 
 
-def build(files, adapters, nodes, edges, label, limit, observe=None):
+def build(files, adapters, nodes, edges, label, limit, observe=None, *, root=Path(".")):
     from tree_sitter import Language, Parser
     graph = Graph(nodes, edges, label, limit)
     graph.observe = observe
@@ -325,5 +325,5 @@ def build(files, adapters, nodes, edges, label, limit, observe=None):
         if suffix not in parsers:
             module = importlib.import_module('tree_sitter_' + plugin.grammar)
             parsers[suffix] = Parser(Language(adapter.grammar(module, suffix)))
-        graph.scan(path, parsers[suffix].parse(Path(path).read_bytes()), adapter, plugin.family or key)
+        graph.scan(path, parsers[suffix].parse((root / path).read_bytes()), adapter, plugin.family or key)
     return graph.link()

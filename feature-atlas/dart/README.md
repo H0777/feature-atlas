@@ -18,6 +18,13 @@ all locked dependencies are already cached. The generated bin/atlas_dart.exe
 is local to this installation. Each invocation runs a temporary copy inside
 a separate Windows AppContainer, without requiring WSL or Docker.
 
+Confirm that doctor reports dart_analyzer_available after building. Windows 11
+x64 passed the native analyzer tests. On hosted Windows Server 2022 and 2025
+the Dart VM could not load its embedded snapshot inside AppContainer. The
+startup probe excludes an unavailable helper from automatic selection. Use
+structural analysis on those hosts. Explicit Dart requests require a working
+worker and never retry without isolation.
+
 ~~~powershell
 $sdk = 'C:\Tools\dart-sdk'
 & "$sdk\bin\dart.exe" --disable-analytics pub get --enforce-lockfile

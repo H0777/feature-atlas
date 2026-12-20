@@ -326,6 +326,10 @@ void confine() {
 Future<void> runWorker(String sdkData) async {
   confine();
   final request = jsonDecode(await stdin.transform(utf8.decoder).join()) as Map;
+  if (request['probe'] == true) {
+    stdout.write('atlas-dart-ready');
+    return;
+  }
   final files = (request['files'] as Map).cast<String, String>();
   final package = request['package'] as String?;
   final fs = MemoryResourceProvider(

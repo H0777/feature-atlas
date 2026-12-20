@@ -147,9 +147,11 @@ def _launch(runtime, corpus, scratch, sid, handles, mode):
             args = [exe, '-IBS', '-X', 'utf8', str(script), mode]
         line = c.create_unicode_buffer(subprocess.list2cmdline(args))
         env = dict(SystemRoot=os.environ['SystemRoot'], TMPDIR=scratch, TMP=scratch, TEMP=scratch,
-                   HOME=scratch, USERPROFILE=scratch, LOCALAPPDATA=scratch, PATH=runtime)
+                   HOME=scratch, USERPROFILE=scratch, LOCALAPPDATA=scratch, PATH=runtime,
+                   ATLAS_CORPUS=corpus)
         block = c.create_unicode_buffer(''.join(f'{k}={v}\0' for k,v in sorted(env.items()))+'\0')
-        check(kernel.CreateProcessW(exe, line, None, None, True, 0x00080408, block, str(corpus),
+        cwd = str(corpus).removeprefix('\\\\?\\')
+        check(kernel.CreateProcessW(exe, line, None, None, True, 0x00080408, block, cwd,
                                     c.byref(startup), c.byref(proc)))
         kernel.CloseHandle(P(proc.thread))
         handle = P(proc.process)
