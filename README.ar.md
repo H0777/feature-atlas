@@ -4,7 +4,7 @@
 
 تتبّع الميزة من قرار موثّق في Markdown إلى الكود الذي ينفّذها. أو ابدأ من ملف تغيّر لتعرف أي ميزات تحتاج إلى مراجعة ولماذا.
 
-[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](skills/feature-atlas/SKILL.md) · [تغييرات 0.8.0](docs/validation-0.8.0.md) · [الإصدارات](https://github.com/H0777/feature-atlas/releases)
+[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](skills/feature-atlas/SKILL.md) · [توافق الخرائط في 0.8.1](skills/feature-atlas/references/usage-ar.md#تحديث-الخريطة-ضمن-المهمة) · [الإصدارات](https://github.com/H0777/feature-atlas/releases)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">

@@ -8,7 +8,7 @@ import re
 import sys
 import sysconfig
 
-VERSION = '0.8.0'
+VERSION = '0.8.1'
 PACKAGE = Path(__file__).resolve().parents[1]
 
 

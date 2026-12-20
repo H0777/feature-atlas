@@ -2,7 +2,7 @@ name: Feature Atlas manual validation
 on:
   workflow_dispatch:
   push:
-    branches: ['validation/0.8.0']
+    branches: ['validation/0.8.1']
 permissions:
   contents: read
 jobs:
@@ -72,6 +72,8 @@ jobs:
           python-version: '3.14'
       - name: Test Windows Markdown engine
         run: python -IB scripts/test_map.py
+      - name: Test legacy map forwarding on Windows
+        run: python -IB -m unittest discover -s feature-atlas/tests -p test_compat.py
       - name: Test WSL command forwarding and Windows paths
         run: python -IB -m unittest discover -s feature-atlas/windows
       - name: Exercise the Windows archive and live WSL 2 bridge
@@ -94,6 +96,14 @@ jobs:
           python -IB feature-atlas/run.py --distro Ubuntu-26.04 install
           python -IB feature-atlas/run.py --distro Ubuntu-26.04 doctor
           python -IB feature-atlas/run.py --distro Ubuntu-26.04 trace --root examples/booking --feature confirm-booking --scope src
+          wsl.exe -d Ubuntu-26.04 --exec /bin/mkdir -p /home/atlas/legacy
+          wsl.exe -d Ubuntu-26.04 --exec /bin/cp feature-atlas/tests/fixtures/living-v1.md /home/atlas/legacy/map.md
+          $old = python -IB feature-atlas/run.py --distro Ubuntu-26.04 read --root /home/atlas/legacy --project demo --map map.md | ConvertFrom-Json
+          if ($old.revision -ne 2) { throw "Unexpected v1 history" }
+          $change = '{"id":"visit","title":"Visit updated","links":["@VISIT"],"status":"planned"}'
+          $change | python -IB feature-atlas/run.py --distro Ubuntu-26.04 apply --root /home/atlas/legacy --project demo --map map.md --writer-approved --expect $old.token
+          $saved = python -IB feature-atlas/run.py --distro Ubuntu-26.04 trace --root /home/atlas/legacy --project demo --map map.md --feature visit | ConvertFrom-Json
+          if ($saved.map.revision -ne 3 -or $saved.result.product.incoming -notcontains "note" -or $saved.result.product.title -ne "Visit updated") { throw "Legacy map round trip failed" }
           $impact = python -IB feature-atlas/run.py --distro Ubuntu-26.04 impact --root examples/booking --file src/notices.py --scope src --analyzer auto --direction callers --explain | ConvertFrom-Json
           if ($impact.result.one_hop_features -notcontains 'confirm-booking') { throw "Missing booking impact" }
           wsl.exe -d Ubuntu-26.04 --exec /bin/cp -r examples/booking /home/atlas/demo

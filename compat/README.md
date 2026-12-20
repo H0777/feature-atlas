@@ -1,4 +1,6 @@
-# Migrating existing agent references
+# Feature Atlas 0.8.1 and existing maps
+
+Feature Atlas now handles the in-task workflow previously provided by `living-feature-map`. Projects that explicitly requested those updates keep that behavior. Other projects default to manual updates. See [the workflow](../skills/feature-atlas/SKILL.md#maintain-a-feature-map-in-the-same-task) for writer roles and recovery.
 
 Register only [Feature Atlas](../skills/feature-atlas/SKILL.md). Keep the approved project ID, writer, map path and update policy in the project guide. Leave v1 Markdown, including both markers and the history, untouched. Back up old instructions and scripts outside the skill search paths.
 

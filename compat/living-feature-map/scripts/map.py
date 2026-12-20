@@ -11,7 +11,12 @@ def main():
         sys.exit('Set FEATURE_ATLAS_MAP_CLI to the absolute path of the verified '
                  'Feature Atlas scripts/map.py outside this project.')
     # Preserve cwd, stdin, stdout, exit status and the v1 token protocol.
-    os.execv(sys.executable, [sys.executable, '-IB', str(target), *sys.argv[1:]])
+    command = [sys.executable, '-IB', str(target), *sys.argv[1:]]
+    if os.name == 'nt':
+        # Wait for completion and propagate errors to Windows callers.
+        import subprocess
+        sys.exit(subprocess.run(command).returncode)
+    os.execv(sys.executable, command)
 
 
 if __name__ == '__main__':
