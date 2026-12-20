@@ -101,3 +101,10 @@ jobs:
           $packet = python -IB feature-atlas/run.py --distro Ubuntu-26.04 design review --root /home/atlas/demo --spec draft.atlas.json --role goldfish --harness generic | ConvertFrom-Json
           $task = $packet.dispatch.prompt | ConvertFrom-Json
           if ($task.role -ne 'goldfish' -or $task.document.background) { throw "Invalid blind review" }
+          $claims = '{"version":1,"claims":[{"id":"booking","kind":"citation","file":"src/booking.py","line":4,"quote":"    return send_notice()"}]}'
+          $guard = $claims | python -IB feature-atlas/run.py --distro Ubuntu-26.04 guard --root /home/atlas/demo --scope src --claims - | ConvertFrom-Json
+          if (-not $guard.result.all_supported -or $guard.grounding.external_execution -ne 'unknown') { throw "Missing scoped evidence" }
+          $pairs = '{"version":1,"rows":[{"model":"demo","case":"booking","id":"q","truth":"U","plain":"N","atlas":"U"}]}'
+          $pairs | wsl.exe -d Ubuntu-26.04 --exec /usr/bin/tee /home/atlas/demo/pairs.json | Out-Null
+          $scores = python -IB feature-atlas/run.py --distro Ubuntu-26.04 benchmark --root /home/atlas/demo --answers pairs.json | ConvertFrom-Json
+          if ($scores.overall.corrected -ne 1) { throw "Incorrect pair score" }
