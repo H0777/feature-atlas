@@ -64,6 +64,56 @@ class DistributionTests(unittest.TestCase):
         self.assertIn('\nlicense: MIT\n', body)
         self.assertIn('https://github.com/H0777/feature-atlas', body)
 
+    def test_legacy_map_round_trip(self):
+        # Frozen output from the v1 CLI at b78e4d2, with manually owned notes.
+        fixture = PACKAGE / 'tests/fixtures/living-v1.md'
+        start = '<!-- living-feature-map:v1 BEGIN -->'
+        end = '<!-- living-feature-map:v1 END -->'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve() / 'project'
+            root.mkdir()
+            path = root / 'map.md'
+            path.write_bytes(fixture.read_bytes())
+
+            def cli(cmd, *args, row=None, fail=False):
+                result = subprocess.run(
+                    [PACKAGE / 'bin/feature-atlas', cmd, '--root', root, '--project', 'demo',
+                     '--map', 'map.md', *args], cwd=root, capture_output=True,
+                    input=json.dumps(row) if row else '', encoding='utf-8', timeout=20,
+                    env={'HOME': str(root.parent), 'TMPDIR': str(root.parent), 'PATH': '/usr/bin:/bin'})
+                if fail:
+                    self.assertNotEqual(result.returncode, 0)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    return json.loads(result.stdout)
+
+            def parts():
+                prefix, block = path.read_text(encoding='utf-8').split(start)
+                managed, suffix = block.split(end)
+                doc = json.loads(managed.split('```json')[1].split('```')[0])
+                return prefix, doc['history'], suffix
+
+            prefix, history, suffix = parts()
+            state = cli('read')
+            self.assertEqual(state['revision'], 2)
+            self.assertEqual(path.read_bytes(), fixture.read_bytes())
+            row = dict(history[0]['record'], title='موعد جديد', links=['@VISIT', '@project'])
+            write = ('apply', '--writer-approved', '--expect')
+            cli(*write, state['map_digest'], row=row, fail=True)
+            self.assertEqual(path.read_bytes(), fixture.read_bytes())
+            cli(*write, state['token'], row=row)
+            before, updated, after = parts()
+            self.assertEqual((before, updated[:-1], after), (prefix, history, suffix))
+            self.assertEqual(updated[-1]['record'], row)
+            product = cli('trace', '--feature', 'visit')['result']['product']
+            self.assertEqual(product['incoming'], ['note'])
+            self.assertEqual(product['links'], row['links'])
+            saved = path.read_bytes()
+            cli(*write, state['token'], row=history[0]['record'], fail=True)
+            cli(*write, cli('read')['token'], row=row)
+            self.assertEqual(cli('check')['revision'], 3)
+            self.assertEqual(path.read_bytes(), saved)
+
     def test_native_engine_is_the_repositorys_original(self):
         original = REPO / 'scripts' / 'map.py'
         atlas_import = PACKAGE / 'lib' / 'living_map.py'

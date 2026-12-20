@@ -1,6 +1,6 @@
 ---
 name: feature-atlas
-description: Trace feature implementation, inspect change impact, review feature specifications with isolated and contextual reviewers, detect design drift, map criteria to test evidence, audit Arabic or English answers against source evidence, verify citations and claims against a checkout, or compare model answers.
+description: Maintain linked feature maps (including living-feature-map) when proposing, implementing, renaming or relinking features. Trace implementation, inspect change impact, review feature specifications with isolated and contextual reviewers, detect design drift, map criteria to test evidence, audit Arabic or English answers against source evidence, verify citations and claims against a checkout, or compare model answers.
 license: MIT
 metadata:
   version: "0.8.0"
@@ -19,7 +19,16 @@ In the examples, replace `feature-atlas` with the verified absolute launcher pat
 
 ## Select the project
 
-Identify one approved checkout and read its agent guide for its project ID, canonical Markdown map, writer and allowed source directories. Ask if ambiguous. Pass `--root` a physical checkout path. The optional root `feature-atlas.json` provides `--project` and `--map` defaults. Preserve each project's privacy boundaries and writer roles. Limit repeated `--scope` arguments to relevant approved source files or directories. Exclude customer data, uploads, secrets and backups. Do not run indexed code, upload results, install project hooks or enable automatic writes. Without read access, request a scoped redacted result from the authorized lead. Do not initialize a map to answer a question.
+Identify one approved checkout and read its agent guide for its project ID, canonical Markdown map, writer and allowed source directories. Ask if ambiguous. Pass `--root` a physical checkout path. The optional root `feature-atlas.json` provides `--project` and `--map` defaults. Preserve each project's privacy boundaries and writer roles. Limit repeated `--scope` arguments to relevant approved source files or directories. Exclude customer data, uploads, secrets and backups. Do not run indexed code, upload results, install project hooks or start unattended writes. Without read access, request a scoped redacted result from the authorized lead. Do not initialize a map to answer a question.
+
+## Maintain a feature map in the same task
+
+`living-feature-map` is a compatibility name for Feature Atlas. Follow this workflow once even if both names appear. Use one writer and one canonical map across agents.
+
+- Default to manual updates. An approved project guide can opt in with `Feature Atlas map updates = in-task` or an existing instruction to maintain the map with each change. `Feature Atlas map updates = manual` disables implicit updates. A binding alone grants no permission. Respect narrower task limits. Questions, unchanged records and read-only tasks cause no writes. Readers hand proposed records to the writer.
+- At the start of an authorized proposal, implementation, rename or link change, run `read` and inspect the Markdown and Mermaid labels. Use `trace` to review incoming and outgoing links for affected IDs. Preserve the `living-feature-map:v1` markers, history, project ID and hand-written content. Never migrate, reinitialize or create a second map for an existing project. Initializing a new map requires separate authority.
+- In an opted-in task the designated writer completes the update before finishing, without another prompt. Follow **Writing and recovery** below. Keep the same ID for a rename. Use existing IDs or verified `@ANCHOR` links, reserving `@project` for project-wide changes. Preserve unchanged links and evidence. A new proposal is `planned`. Verify source changes before `sync`. Never infer acceptance or deployment.
+- Consolidate edits per ID. Read again for each subsequent transaction. Stop on ambiguity, stale tokens, changed anchors or generated drift. Verify each change with `check`, `trace`, incoming links and the rendered map. Report revision, changed relations and any pending or partial work. Never retry via a second writer or mix the standalone `scripts/map.py` token with a launcher token.
 
 ## Read-only workflows
 

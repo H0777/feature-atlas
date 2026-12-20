@@ -120,6 +120,8 @@ Choose only source files or directories you're authorized to inspect. A missing 
 
 ## Keep a map in your project
 
+Feature Atlas also handles `living-feature-map` v1 maps in place. Keep the same project ID, path, history and markers. For optional updates during a task, specify `Feature Atlas map updates = in-task`, the ID, path and authorized writer in the project guide. Use `manual` for explicit requests only. See the [agent workflow](skills/feature-atlas/SKILL.md#maintain-a-feature-map-in-the-same-task). The standalone examples below use their own tokens.
+
 From the root of this tool repository, save the path to the map CLI:
 
 ```sh
