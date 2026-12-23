@@ -89,6 +89,7 @@ jobs:
           python -IB feature-atlas/run.py install
           python -IB feature-atlas/run.py doctor
           python -IB -m unittest discover -s feature-atlas/windows -p test_native.py -v
+          & ./feature-atlas/venv/Scripts/python.exe -IB -X utf8 -m unittest discover -s feature-atlas/lib -p test_editor.py -v
           $env:GIT_CONFIG_COUNT = '1'
           $env:GIT_CONFIG_KEY_0 = 'core.autocrlf'
           $env:GIT_CONFIG_VALUE_0 = 'false'

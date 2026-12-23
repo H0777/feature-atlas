@@ -16,7 +16,9 @@ sys.path.insert(0, str(HERE))
 import map_changes
 
 PACKAGE = HERE.parent
-CLI = PACKAGE/'bin/feature-atlas'
+# Native Windows has no shell launcher. Use the interpreter and flags that run.py uses there.
+CLI = ([str(PACKAGE/'venv/Scripts/python.exe'), '-IB', '-X', 'utf8', str(PACKAGE/'lib/atlas.py')]
+       if os.name == 'nt' else [str(PACKAGE/'bin/feature-atlas')])
 DEMO = PACKAGE.parent/'examples/booking' if (PACKAGE.parent/'examples/booking').is_dir() else PACKAGE/'examples/booking'
 NATIVE = PACKAGE.parent/'scripts/map.py' if (PACKAGE.parent/'scripts/map.py').is_file() else HERE/'living_map.py'
 PIN = dict(revision=3, map_digest='0' * 64)
@@ -77,7 +79,6 @@ class Page(unittest.TestCase):
         self.assertEqual(page.count('</script>'), 2)
 
 
-@unittest.skipIf(os.name == 'nt', 'the shell launcher is for macOS and Linux')
 class Editor(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -90,10 +91,11 @@ class Editor(unittest.TestCase):
         self.original = self.map.read_bytes()
 
     def run_cli(self, name, *args, data=None):
-        env = dict(PATH='/usr/bin:/bin', HOME=str(self.home), TMPDIR=str(self.home))
-        return subprocess.run([str(CLI), name, '--root', str(self.project), *args], env=env,
+        env = (dict(os.environ) if os.name == 'nt'
+               else dict(PATH='/usr/bin:/bin', HOME=str(self.home), TMPDIR=str(self.home)))
+        return subprocess.run([*CLI, name, '--root', str(self.project), *args], env=env,
                               input=json.dumps(data) if data is not None else '',
-                              capture_output=True, text=True, timeout=60)
+                              capture_output=True, encoding='utf-8', timeout=60)
 
     def call(self, name, *args, data=None, bad=False):
         p = self.run_cli(name, *args, data=data)
@@ -152,7 +154,7 @@ class Editor(unittest.TestCase):
         self.assertTrue(saved['result']['written'])
         self.assertEqual(saved['map']['revision'], 6)
         self.assertEqual(saved['result']['layout'], {'status': 'written', 'file': 'feature-atlas-layout.json'})
-        native = subprocess.run([sys.executable, '-IB', str(NATIVE), 'check', '--project', 'atlas-demo',
+        native = subprocess.run([sys.executable, '-IB', '-X', 'utf8', str(NATIVE), 'check', '--project', 'atlas-demo',
                                  '--map', 'FEATURES.md'], cwd=self.project, capture_output=True, check=True)
         features = json.loads(native.stdout)['features']
         self.assertEqual(features['reminder-plan']['title'], 'تذكير قبل الموعد')
