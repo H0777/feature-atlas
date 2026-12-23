@@ -124,6 +124,22 @@ printf '%s\n' '{"notice-delivery":"src/dispatch.py"}' | "$ATLAS" repair --root "
 
 Use project and map flags where no approved binding exists. The preview cannot change the map. Only a designated writer may repeat the same request with `--writer-approved --expect TOKEN` from a fresh `read`. Provide all affected feature IDs in one JSON object (16 KiB maximum). Each destination must be indexed in scope. The single map write appends a revision for each changed record and leaves separate symbol files untouched. Review those bindings before running `check` and `health`. Where a source cannot be replaced, keep the diagnostic result and reconcile the record with the owner. Never infer replacement identity from a candidate filename.
 
+## Edit the map in a diagram
+
+Not part of the 0.9.0 release. `editor` prints a self-contained offline page for an initialized map. `--scope` adds the mapped files and the calls and imports between them as a read-only layer, `--bindings` narrows the recorded symbols and `--ui-language ar` gives a right-to-left page.
+
+```sh
+"$ATLAS" editor --root "$DEMO" --scope src --analyzer auto > map-editor.html
+"$ATLAS" apply-changes --root "$DEMO" --input - < ~/Downloads/atlas-demo-map-changes.json
+```
+
+The page holds no write token and its content security policy blocks all network access. It exports a proposal: each edited record together with the version the page started from. `apply-changes` runs every native map check without writing. With `--writer-approved --expect TOKEN` it appends one history revision per changed record in a single publication.
+
+- A record that changed after the page opened refuses the whole batch. Changes to other records do not.
+- A new or different source path needs `--scope` with that file indexed, as `sync` does.
+- Feature IDs stay fixed and saved features cannot be removed. The v1 map requires at least one link per record, and new features cannot link to each other in a loop within one batch.
+- Positions are written to `feature-atlas-layout.json` after the map. A failure there is reported in `layout.status` and leaves the map result in place. Atlas never replaces a link or a file that is not its own layout.
+
 ## Committed changes and exact symbols
 
 For an **approved Git checkout whose `--root` is the Git root**, `impact --diff BASE..HEAD --scope src` reports eligible changed source paths and their *possible* impact. It uses two local commits; it does not fetch, run the code, or analyze uncommitted edits. Selected source bytes are hashed locally and compared with the committed `HEAD` tree without `git status` or clean filters; a mismatch fails the request. An actively changing checkout cannot be made atomic by repeated verification; do not edit it during a query. Deleted/renamed paths have no historical graph; Atlas lists any missing primary references in `map.missing_sources`. Excluded paths are counted without revealing their names. The `--limit` option can omit changed-file entries; inspect `omitted_file_count`. This is a current-graph analysis, not a historical call graph or a test result.

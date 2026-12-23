@@ -128,6 +128,55 @@ Use `"$ATLAS" doctor` to check the installation. Run `"$ATLAS" health --root "$D
 
 Choose only source files or directories you're authorized to inspect. A missing edge doesn't rule out impact. Atlas reuses eligible file parses after an edit, then resolves links across the selected scope. The [validation workflow](.github/workflows/validation.yml) tests Windows x64 on three Python releases, four Linux and macOS builds and the optional WSL 2 bridge. The [Atlas guide](feature-atlas/README.md) covers parser limits, exact-symbol lookups and Mermaid diagrams.
 
+## Edit the map in a diagram
+
+See the whole feature map on one page, arrange and edit it, then save the edits after reviewing them. `editor` and `apply-changes` are not in the 0.9.0 release. They need a checkout that includes them.
+
+![Map editor showing features, their links, the mapped code files and the panel for the selected feature](docs/editor-preview-en.jpg)
+
+### 1. Create the page
+
+```sh
+"$ATLAS" editor --root "$DEMO" --scope src --analyzer auto > map-editor.html
+```
+
+Open `map-editor.html` in a browser. It works offline, cannot write to the project and holds no write token. The optional `--scope` adds a read-only layer of code files and the links between them. `--ui-language ar` gives a right-to-left Arabic page.
+
+### 2. Edit on the diagram
+
+| To | Do this |
+|---|---|
+| Arrange boxes | Drag them, or press Tidy up |
+| Change a title, status or source file | Select the box and use the side panel |
+| Add a feature | Press + Feature, or double-click an empty spot |
+| Add a link | Drag the purple dot to another box |
+| Remove a link | Select the line, then Remove link |
+| Step back | Undo and Redo |
+
+### 3. Review and download
+
+Press Review and save. The page lists every change, points out what the map would reject and downloads a changes file.
+
+### 4. Preview, then save
+
+```sh
+"$ATLAS" apply-changes --root "$DEMO" --input - < ~/Downloads/atlas-demo-map-changes.json
+```
+
+This preview writes nothing. To save, take `token` from `read` and repeat with the same file.
+
+```sh
+"$ATLAS" read --root "$DEMO"
+"$ATLAS" apply-changes --root "$DEMO" --writer-approved --expect "$TOKEN" --input - < ~/Downloads/atlas-demo-map-changes.json
+```
+
+- The batch is saved whole or not at all, with one history revision per changed record.
+- A record that somebody else changed after the page opened refuses the save.
+- A new source path needs a `--scope` that contains the file.
+- Box positions go to `feature-atlas-layout.json`, outside the map history.
+
+**Limits of this version:** saved features cannot be deleted or have their ID changed, and every feature needs at least one link. See the [details](feature-atlas/README.md#edit-the-map-in-a-diagram).
+
 ## Keep a map in your project
 
 Feature Atlas also handles `living-feature-map` v1 maps in place. Keep the same project ID, path, history and markers. For optional updates during a task, specify `Feature Atlas map updates = in-task`, the ID, path and authorized writer in the project guide. Use `manual` for explicit requests only. See the [agent workflow](skills/feature-atlas/SKILL.md#maintain-a-feature-map-in-the-same-task). The standalone examples below use their own tokens.

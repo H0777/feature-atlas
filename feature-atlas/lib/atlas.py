@@ -76,7 +76,7 @@ def target(a, root, root_fd):
         if (project is not None and project != obj['project']) or (map_path is not None and map_path != obj['map']):
             raise ValueError('arguments disagree with the project binding')
         project, map_path = obj['project'], obj['map']
-    if a.cmd in ('init','apply','sync','repair') and not (project and map_path):
+    if a.cmd in ('init','apply','sync','repair','apply-changes') and not (project and map_path):
         raise ValueError('map writes require explicit --project and --map, or a project-approved binding')
     if map_path is not None and not project:
         raise ValueError('supply the exact --project with a map')
@@ -138,7 +138,7 @@ def options(a):
         a.cmd='guard'
         a.claims=a.input
         a.strict=a.mode in ('strict','deep')
-    elif a.mode or a.suggest or a.include_lines or (a.input is not None and a.cmd!='design'):
+    elif a.mode or a.suggest or a.include_lines or (a.input is not None and a.cmd not in ('design','apply-changes')):
         raise ValueError('use audit for answer options')
     if a.cmd=='guard':
         if not a.claims or not a.scope or (a.strict and a.no_conflicts):
@@ -165,8 +165,10 @@ def options(a):
     if a.format=='interactive' and (a.cmd not in ('impact','health','trace','design') or not a.scope
                                     or (a.cmd=='design' and a.stage not in ('verify','drift'))):
         raise ValueError('interactive requires scoped trace, impact, health or design drift/verify')
-    if a.ui_language!='en' and a.format!='interactive' and not (a.audit and a.suggest):
-        raise ValueError('--ui-language requires --format interactive or audit --suggest')
+    if a.ui_language!='en' and a.format!='interactive' and a.cmd!='editor' and not (a.audit and a.suggest):
+        raise ValueError('--ui-language requires editor, --format interactive or audit --suggest')
+    if a.cmd=='apply-changes' and not a.input:
+        raise ValueError('apply-changes requires --input FILE or - with a file exported by the editor')
     if a.semantic_image and a.analysis not in ('semantic','auto'):
         raise ValueError('--semantic-image requires --analysis semantic or auto')
     if a.analysis and (not a.scope or a.dart_analyzer):
@@ -174,7 +176,8 @@ def options(a):
     if a.analysis in ('semantic','auto') and a.analyzer and a.analyzer!=['auto']:
         raise ValueError('semantic providers require all selected analyzers')
     if (a.analysis or a.comparison_mode or a.explain or a.format=='interactive'
-        or a.cmd in ('unresolved','suggest-bindings','benchmark')) and not a.analyzer:
+        or a.cmd in ('unresolved','suggest-bindings','benchmark')
+        or (a.cmd=='editor' and a.scope and not a.dart_analyzer)) and not a.analyzer:
         a.analyzer=['auto']
 
 
@@ -185,10 +188,10 @@ def validate_options(a):
     line = getattr(a, 'line', None)
     tests = getattr(a, 'test_results', None)
     output_format = getattr(a, 'format', 'json')
-    for present, allowed, name in ((a.scope, ('index','impact','search','trace','sync','health','repair','design','benchmark','unresolved','suggest-bindings','guard'), '--scope'),
+    for present, allowed, name in ((a.scope, ('index','impact','search','trace','sync','health','repair','design','benchmark','unresolved','suggest-bindings','guard','editor','apply-changes'), '--scope'),
                                   (a.mermaid, ('trace','sync'), '--mermaid'), (a.feature is not None, ('trace','design','suggest-bindings'), '--feature'),
                                   (a.query is not None, ('search',), '--query'), (a.file is not None, ('impact',), '--file'),
-                                  (diff is not None, ('impact',), '--diff'), (bindings is not None, ('trace','impact','health','design','suggest-bindings','guard'), '--bindings'),
+                                  (diff is not None, ('impact',), '--diff'), (bindings is not None, ('trace','impact','health','design','suggest-bindings','guard','editor'), '--bindings'),
                                   (label is not None, ('impact',), '--symbol'), (line is not None, ('impact',), '--line'),
                                   (tests is not None, ('trace','impact','health','design','guard'), '--test-results'),
                                   (output_format == 'html', ('trace','impact','health','design'), '--format html')):
@@ -220,7 +223,7 @@ def validate_options(a):
         raise ValueError('--dart-package requires --dart-analyzer')
     if getattr(a,'dart_analyzer',False) and not a.scope:
         raise ValueError('--dart-analyzer requires --scope')
-    if a.cmd in ('init','apply','sync') or (a.cmd=='repair' and (a.writer_approved or a.expect is not None)):
+    if a.cmd in ('init','apply','sync') or (a.cmd in ('repair','apply-changes') and (a.writer_approved or a.expect is not None)):
         if not a.writer_approved or not a.expect:
             raise ValueError('writer approval and --expect TOKEN from a fresh read of this map are required')
     elif a.writer_approved or a.expect is not None:
@@ -253,6 +256,48 @@ def _repair(a, q, model, ledger, snapshot):
             raise ValueError('stale map: read again')
         model = ledger('repair', expect=a.expect, record=moves, snapshot=snapshot)
     return model, {'changes':preview, 'written':a.writer_approved, 'acceptance_proven':False}
+
+
+def read_changes(root_fd, name, project):
+    import map_changes
+    from test_evidence import json_data, read_sidecar
+    if name == '-':
+        raw = sys.stdin.buffer.read(map_changes.LIMIT+1)
+        if len(raw) > map_changes.LIMIT:
+            raise ValueError('changes file exceeds 512 KiB')
+        value = json_data(raw)
+    else:
+        value = read_sidecar(root_fd, name, map_changes.LIMIT)
+    return map_changes.parse(value, project)
+
+
+def _apply_changes(a, q, changes, model, ledger, snapshot):
+    """Preview by default. The same file is written only with a fresh token and approval."""
+    import map_changes
+    store = model['features']
+    rows = map_changes.pending(changes, store, model['anchors'])
+    claims = [row for row in rows if map_changes.claims_source(row, store)]
+    if a.scope:
+        for row in claims:
+            if not q.files.get(bridge.source_key(row['source'])):
+                raise ValueError('source file has no indexed nodes in the selected scope; map not changed: '+row['source'])
+    result = {'changes':map_changes.describe(rows,store), 'written':False,
+              'already_applied':len(changes['records'])-len(rows),
+              'map_changed_since_export':changes['base']['map_digest']!=model['map_digest'],
+              'needs_scope':[] if a.scope else sorted(row['id'] for row in claims),
+              'layout':{'status':'proposed' if changes['layout'] else 'not_included'}, 'acceptance_proven':False}
+    if not a.writer_approved:
+        ledger('preview', record=changes)
+        return model, result
+    if model['token'] != a.expect:
+        raise ValueError('stale map: read again')
+    if result['needs_scope']:
+        raise ValueError('these features name new source files. Repeat with an explicit --scope containing them: '
+                         +', '.join(result['needs_scope']))
+    model = ledger('edit', expect=a.expect, record=changes, snapshot=snapshot if rows else None)
+    result['written'] = bool(rows)
+    result['layout'] = model.pop('layout', result['layout'])
+    return model, result
 
 
 def _diff(q, changes, depth, limit, offset, direction='both', explain=False):
@@ -344,7 +389,7 @@ def run(a):
         expected = hashlib.sha256(json.dumps([str(root),project,int(st.st_dev),int(st.st_ino)],ensure_ascii=False,separators=(',',':')).encode('utf-8')).hexdigest()
 
         def ledger(cmd, **kw):
-            if cmd in ('init','apply','repair') and target(a,root,root_fd) != (project,map_path):
+            if cmd in ('init','apply','repair','edit') and target(a,root,root_fd) != (project,map_path):
                 raise ValueError('project binding changed; read and reconcile before writing')
             m = operate(root, project, map_path, cmd, **kw)
             if m.get('checkout_id') != expected:
@@ -377,6 +422,7 @@ def run(a):
                 raise ValueError('unknown feature ID; search the product map first')
         else:
             m = None
+        changes = read_changes(root_fd,a.input,project) if a.cmd=='apply-changes' else None
         graph = None; meta = {'indexed':False}; warnings = []
         change_set = None
         related = set()
@@ -434,7 +480,7 @@ def run(a):
         if m.get('missing_sources'):
             warnings.append('Missing source files for recorded features. See map.missing_sources and health.')
         invalid_bindings = {}
-        if a.cmd in ('health','suggest-bindings'):
+        if a.cmd in ('health','suggest-bindings','editor'):
             bindings, invalid_bindings = review.split_bindings(m, bindings)
             if invalid_bindings:
                 warnings.append('Some explicit bindings disagree with the map. Review unmatched_bindings.')
@@ -446,6 +492,16 @@ def run(a):
             if result['written']:
                 warnings = [w for w in warnings if not w.startswith('Missing source files')]
                 warnings.append('Review any separate bindings for the moved files. Only the map was updated.')
+        elif a.cmd == 'apply-changes':
+            snapshot = dict(scopes=list(a.scope),engine_id=engine,extensions=sorted(backend.SUPPORTED),
+                            fingerprint=meta['fingerprint']) if a.scope else None
+            m, result = _apply_changes(a,q,changes,m,ledger,snapshot)
+            if not result['written']:
+                snapshot = None
+            if result['needs_scope']:
+                warnings.append('Saving needs --scope with the approved source files listed in needs_scope.')
+            if result['layout']['status']=='failed':
+                warnings.append('The map result stands, but box positions were not saved: '+result['layout']['reason'])
         elif a.cmd == 'sync':
             snapshot = None
             if row['status']=='source':
@@ -453,7 +509,7 @@ def run(a):
                     raise ValueError('source file has no indexed nodes in the selected scope; map not changed')
                 snapshot = dict(scopes=list(a.scope),engine_id=engine,extensions=sorted(backend.SUPPORTED),fingerprint=meta['fingerprint'])
             m = ledger('apply',expect=a.expect,record=row,snapshot=snapshot)
-        if a.cmd in ('sync','repair') and a.writer_approved:
+        if a.cmd in ('sync','repair','apply-changes') and a.writer_approved:
             # Code and Markdown have no joint filesystem transaction. Never present stale code
             # if it changes just after a successful product write, or invite a blind retry.
             if snapshot is not None:
@@ -470,6 +526,13 @@ def run(a):
         if a.cmd == 'repair':
             if result['written']:
                 result['source_verified_after_write'] = meta.get('reason')!='scope_changed_after_write'
+        elif a.cmd == 'apply-changes':
+            if snapshot is not None:
+                result['source_verified_after_write'] = meta.get('reason')!='scope_changed_after_write'
+        elif a.cmd == 'editor':
+            if not m['initialized']:
+                raise ValueError('map not initialized; an authorized writer must run init first')
+            result = {}
         elif a.cmd in ('trace','sync'):
             related = {a.feature} if a.cmd=='trace' else set()
             result = q.feature(row['id'] if a.cmd=='sync' else a.feature, a.limit)
@@ -514,6 +577,14 @@ def run(a):
         if a.format=='interactive':
             import explorer
             document['explorer']=explorer.model(q)
+        if a.cmd=='editor':
+            import editor, map_changes
+            try:
+                nodes = map_changes.read_layout(root_fd,project)
+            except (OSError,ValueError) as exc:
+                nodes = None
+                warnings.append('Saved box positions were ignored: '+str(exc))
+            document['editor']=editor.model(q,map_path,nodes)
         if a.cmd=='trace' and a.explain:
             import precision
             ids={nid for _,targets in q._targets.get(a.feature,()) for nid in targets}
@@ -591,13 +662,14 @@ def main():
         epilog='Use feature-atlas design --help for optional specification, review, drift and verification stages. cleanup removes orphaned parser stages from the private cache. doctor checks the installation. For a project, select --root and repeat --scope for approved sources. '
                'health diagnoses links, proposes tests and compares snapshots. '
                'repair previews a JSON mapping of missing feature IDs to replacement files on stdin. '
+               'editor prints an offline page for arranging and editing the map. apply-changes previews the file it exports. '
                'Writing requires both --writer-approved and --expect.')
-    p.add_argument('cmd',choices=('read','check','init','apply','index','trace','impact','search','sync','doctor','cleanup','health','repair','benchmark','unresolved','suggest-bindings','explain','guard','audit'))
+    p.add_argument('cmd',choices=('read','check','init','apply','index','trace','impact','search','sync','doctor','cleanup','health','repair','benchmark','unresolved','suggest-bindings','explain','guard','audit','editor','apply-changes'))
     p.add_argument('--version',action='version',version='Feature Atlas '+release.VERSION)
     p.add_argument('--mode',choices=('basic','balanced','strict','deep'),help='Optional audit policy')
     p.add_argument('--suggest',action='store_true',help='Suggest directly verifiable statements from the selected audit packet')
     p.add_argument('--include-lines',action='store_true',help='Include bounded target source lines in a local audit packet')
-    p.add_argument('--input',help='audit v1 JSON project-relative file or - for stdin')
+    p.add_argument('--input',help='audit v1 or editor changes JSON, project-relative file or - for stdin')
     p.add_argument('--ground',action='store_true',help='Mark unknown runtime and evidence boundaries in scoped JSON')
     p.add_argument('--source-only',action='store_true',help='Check only source citations across eligible code extensions without parsing')
     p.add_argument('--claims',help='guard v1 propositions, scoped JSON file or - for stdin')
@@ -651,7 +723,11 @@ def main():
         p.error('cleanup accepts no project paths or options')
     try:
         document=run(a)
-        if a.format=='interactive':
+        if a.cmd=='editor':
+            import editor
+            # The page proposes edits. It never receives a write token.
+            print(editor.render(document,a.ui_language))
+        elif a.format=='interactive':
             import explorer
             document.get('map',{}).pop('token',None)
             print(explorer.render(document,a.ui_language))

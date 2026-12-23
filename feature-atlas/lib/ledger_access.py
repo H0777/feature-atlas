@@ -127,7 +127,7 @@ def operate(root, project, map_path, cmd, *, expect=None, record=None, snapshot=
         # than killing a child that might be holding the original native lock.
         with subprocess.Popen([sys.executable, '-IB', '-X', 'utf8', str(_SCRIPT)], cwd=root,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              start_new_session=cmd in ('init', 'apply', 'repair')) as worker:
+                              start_new_session=cmd in ('init', 'apply', 'repair', 'edit')) as worker:
             output, error = worker.communicate(data)
         if worker.returncode:
             raise ValueError(error.decode('utf-8', errors='replace').strip()[:1000] or 'ledger worker failed')
@@ -252,6 +252,19 @@ def _candidate(native, before, project, cmd, record):
                                    utc=datetime.datetime.now(datetime.timezone.utc).isoformat(), record=row,
                                    anchors={link: anchors[link] for link in row['links'] if link.startswith('@')}))
         store = native.replay(doc, anchors)
+    elif cmd in ('edit', 'preview'):
+        import map_changes
+        _need(old is not None, 'map not initialized')
+        rows = map_changes.pending(record, store, anchors)
+        if not rows:
+            return None
+        # One publication for the whole batch: readers see all of it or none.
+        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        for row in rows:
+            row = store[row['id']] = native.validate(row, store, anchors)
+            doc['history'].append(dict(rev=len(doc['history']) + 1, utc=now, record=row,
+                                       anchors={x: anchors[x] for x in row['links'] if x.startswith('@')}))
+        store = native.replay(doc, anchors)
     elif old is not None:
         return None
     newline = '\r\n' if before and b'\r\n' in before else '\n'
@@ -266,7 +279,32 @@ def _candidate(native, before, project, cmd, record):
     return data
 
 
-def _write(native, request, root, cwd_stat, relative, parent):
+def _save_layout(root_fd, project, nodes, known):
+    """Positions are cosmetic: a failure is reported and never undoes a map write."""
+    import map_changes
+    name = map_changes.LAYOUT
+    try:
+        # Refuses links, oversized files and anything that is not our own layout.
+        map_changes.read_layout(root_fd, project)
+        data = map_changes.layout_bytes(project, nodes, known)
+        original = _lstat(root_fd, name)
+        if original is not None and _read(root_fd, name, expected=original)[0] == data:
+            return {'status': 'unchanged', 'file': name}
+        temp = '.feature-atlas-layout-' + secrets.token_hex(16)
+        with _exclusive(root_fd, temp) as staged:
+            with os.fdopen(staged, 'wb', closefd=False) as f:
+                f.write(data)
+            if original is not None and os.name != 'nt':
+                os.fchmod(staged, stat.S_IMODE(original.st_mode))
+            os.fsync(staged)
+            _need(_same_entry(_lstat(root_fd, name), original), name + ' changed during the write')
+            os.replace(temp, name, src_dir_fd=root_fd, dst_dir_fd=root_fd)
+        return {'status': 'written', 'file': name}
+    except (OSError, ValueError) as exc:
+        return {'status': 'failed', 'file': name, 'reason': str(exc)}
+
+
+def _write(native, request, root, cwd_stat, relative, parent, root_fd):
     project, checkout_id = request['project'], request['checkout_id']
     name, path = relative.name, root / relative
     lock = name + '.living-map.lock'
@@ -326,6 +364,9 @@ def _write(native, request, root, cwd_stat, relative, parent):
         _live_root(root, cwd_stat, relative.parts[:-1], parent)
         _need(_same_entry(_lstat(parent, name), observed) and _same_entry(_lstat(parent, lock), lock_version),
               'map or lock changed before verification finished')
+        if request['cmd'] == 'edit' and request['record']['layout'] is not None:
+            result['layout'] = _save_layout(root_fd, project, request['record']['layout']['nodes'],
+                                            {*result['features'], *result['anchors']})
         return result
 
 
@@ -339,17 +380,21 @@ def _worker(request):
         import living_map as native
     cmd, project, root = request['cmd'], request['project'], _root_path(request['root'])
     _need(str(root) == request['root'], 'worker requires a canonical checkout path')
-    _need(cmd in ('read', 'check', 'diagnose', 'init', 'apply', 'repair'), 'unknown ledger operation')
-    writing = cmd in ('init', 'apply', 'repair')
-    if cmd in ('apply', 'repair'):
+    _need(cmd in ('read', 'check', 'diagnose', 'init', 'apply', 'repair', 'edit', 'preview'),
+          'unknown ledger operation')
+    writing = cmd in ('init', 'apply', 'repair', 'edit')
+    if cmd in ('edit', 'preview'):
+        import map_changes
+        request['record'] = map_changes.parse(request['record'], project)
+    elif cmd in ('apply', 'repair'):
         _need(isinstance(request['record'], dict), 'expected an explicit record object')
         if cmd == 'repair':
             _need(request['snapshot'] is not None, 'repair needs a verified code scope')
         _need(len(_json(request['record'])) <= _RECORD_LIMIT, 'record too large')
     else:
-        _need(request['record'] is None, 'record is only valid for apply or repair')
+        _need(request['record'] is None, 'record is only valid for apply, repair or edit')
     if request['snapshot'] is not None:
-        _need(cmd == 'repair' or (cmd == 'apply' and request['record'].get('status') == 'source'),
+        _need(cmd in ('repair', 'edit') or (cmd == 'apply' and request['record'].get('status') == 'source'),
               'a source snapshot requires a source record')
         request['snapshot'] = _snapshot_args(request['snapshot'])
     if writing:
@@ -373,10 +418,12 @@ def _worker(request):
         if writing:
             _need(parent is not None, 'map parent directory does not exist')
             _live_root(root, cwd_stat, relative.parts[:-1], parent)
-            return _write(native, request, root, cwd_stat, relative, parent)
+            return _write(native, request, root, cwd_stat, relative, parent, cwd)
         raw, observed = _read(parent, relative.name) if parent is not None else (None, None)
         result = _model(native, raw, project, checkout_id, root / relative, diagnose=cmd == 'diagnose')
         _need(cmd != 'check' or result['initialized'], 'map not initialized')
+        if cmd == 'preview':
+            _candidate(native, raw, project, cmd, request['record'])  # Every native check, no write.
         _live_root(root, cwd_stat, relative.parts[:-1], parent)
         if parent is not None:
             _need(_same_entry(_lstat(parent, relative.name), observed), 'map changed during inspection')
