@@ -78,6 +78,31 @@ class Page(unittest.TestCase):
         self.assertIn(r'\u003c/script', page)
         self.assertEqual(page.count('</script>'), 2)
 
+    def test_arabic_page_translates_every_known_notice(self):
+        import atlas_cache
+        import editor
+
+        lib = Path(editor.__file__).parent
+        source = "".join((lib / name).read_text(encoding="utf-8") for name in ("atlas.py", "atlas_cache.py"))
+        for text in atlas_cache._PUBLIC_NOTICES | set(editor._ARABIC_NOTICES):
+            self.assertIn(text, source)
+            self.assertNotEqual(editor.notice(text, "ar"), text)
+            self.assertEqual(editor.notice(text, "en"), text)
+        layout = editor.notice("Saved box positions were ignored: bad file", "ar")
+        self.assertNotIn("ignored", layout)
+        self.assertTrue(layout.endswith("bad file"))
+
+    def test_only_the_arabic_page_shows_the_translation_and_unknown_notices_stay(self):
+        import editor
+
+        known = next(iter(editor._ARABIC_NOTICES))
+        document = {"editor": {"project": "p"}, "warnings": [known, "A new notice."]}
+        for language, shown in (("ar", editor.notice(known, "ar")), ("en", known)):
+            page = editor.render(document, language)
+            payload = page.split('id="payload">', 1)[1].split("</script>", 1)[0]
+            self.assertEqual(json.loads(payload)["warnings"], [shown, "A new notice."])
+            self.assertTrue(page.isascii())
+
 
 class Editor(unittest.TestCase):
     def setUp(self):

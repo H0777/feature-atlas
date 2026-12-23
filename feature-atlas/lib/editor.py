@@ -10,6 +10,50 @@ from explorer import ascii_script
 
 _RANK = {"high": 3, "medium": 2, "low": 1}
 
+# Notices are raised in English. An unlisted one stays as it is rather than being hidden.
+_ARABIC_NOTICES = {
+    "Language plugins infer links within selected sources. Dynamic calls and external symbols may be missing.":
+        "تستنتج إضافات اللغات الروابط داخل الملفات المختارة فقط، وقد تغيب الاستدعاءات الديناميكية والرموز الخارجية.",
+    "Language plugins reported syntax errors. The graph is partial.":
+        "أبلغت إضافات اللغات عن أخطاء في صياغة الكود، فالرسم البياني جزئي.",
+    "Language plugins omitted ambiguous links.":
+        "أغفلت إضافات اللغات الروابط الملتبسة.",
+    "Call-site detail limited to 12000 sites. Narrow the scope for complete locations.":
+        "تفاصيل مواضع الاستدعاء محدودة بعدد 12000 موضع. ضيّق النطاق لتظهر المواضع كاملة.",
+    "Dart analyzer resolved only selected sources and SDK libraries; external packages and dynamic calls may be missing.":
+        "حلّل محلل Dart الملفات المختارة ومكتبات SDK فقط، وقد تغيب الحزم الخارجية والاستدعاءات الديناميكية.",
+    "Dart analyzer reported errors; the structural graph is partial.":
+        "أبلغ محلل Dart عن أخطاء، فالرسم البنيوي جزئي.",
+    "Dart uses Graphify's regex structural extractor, not a Dart AST; calls and imports can be incomplete.":
+        "تحليل Dart هنا يعتمد على التعابير النمطية في Graphify لا على الشجرة النحوية، فقد تنقص الاستدعاءات والاستيرادات.",
+    "Graphify did not extract every selected source file.":
+        "لم يستخرج Graphify كل ملفات المصدر المختارة.",
+    "Graphify reported syntax errors; the structural graph is partial.":
+        "أبلغ Graphify عن أخطاء في صياغة الكود، فالرسم البنيوي جزئي.",
+    "Graphify reported a structural extraction warning; some files may have no symbols.":
+        "أبلغ Graphify عن تنبيه أثناء الاستخراج، وقد تبقى بعض الملفات بلا رموز.",
+    "Semantic provider unavailable for part of the selected scope. Structural evidence retained.":
+        "تعذّر استخدام المحلل الدلالي في جزء من النطاق المختار، وأُبقيت الأدلة البنيوية.",
+    "Edges with ambiguous upstream identifiers were omitted.":
+        "أُغفلت الروابط التي جاءت من أداة التحليل بمعرّفات ملتبسة.",
+    "An extractor diagnostic was withheld; some structural evidence may be incomplete.":
+        "حُجب تشخيص صادر عن أداة الاستخراج، وقد تكون بعض الأدلة البنيوية ناقصة.",
+    "Missing source files for recorded features. See map.missing_sources and health.":
+        "بعض ملفات المصدر المسجّلة للميزات مفقودة. راجع map.missing_sources والأمر health.",
+    "Some explicit bindings disagree with the map. Review unmatched_bindings.":
+        "بعض الربط الصريح يخالف الخريطة. راجع unmatched_bindings.",
+}
+# This one ends with the reason from the failed read.
+_LAYOUT_IGNORED = "Saved box positions were ignored: "
+
+
+def notice(text, language):
+    if language != "ar":
+        return text
+    if text.startswith(_LAYOUT_IGNORED):
+        return "أُهملت أماكن المربعات المحفوظة: " + text[len(_LAYOUT_IGNORED) :]
+    return _ARABIC_NOTICES.get(text, text)
+
 
 def _code(q):
     """Files behind the mapped features, with links between those files only."""
@@ -52,7 +96,8 @@ def model(q, map_path, nodes=None):
 def render(document, language="en"):
     # The page is pure ASCII on purpose. Windows PowerShell re-encodes redirected
     # output, which would change the script and make its CSP hash block it.
-    payload = dict(document["editor"], warnings=document.get("warnings", []))
+    warnings = [notice(w, language) for w in document.get("warnings", [])]
+    payload = dict(document["editor"], warnings=warnings)
     data = (
         json.dumps(payload, ensure_ascii=True, separators=(",", ":"))
         .replace("<", r"\u003c")
