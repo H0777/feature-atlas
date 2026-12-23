@@ -97,14 +97,16 @@ jobs:
           python -IB -X utf8 -m unittest discover -s feature-atlas/lib -p test_incremental.py -v
           python -IB feature-atlas/run.py benchmark > "$env:RUNNER_TEMP/benchmark.json"
           python -IB -c 'import json,sys; b=json.load(open(sys.argv[1])); assert all(b["checks"].values()) and b["repeat_equal"] and b["edit_detected"] and b["edited_equals_clean"]' "$env:RUNNER_TEMP/benchmark.json"
-      - name: Check the editor page saved by Windows PowerShell
+      - name: Check pages saved by Windows PowerShell
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           Set-Location -LiteralPath (Get-Item "$env:RUNNER_TEMP/unpacked/feature-atlas-*").FullName
           python -IB feature-atlas/run.py editor --root .\examples\booking --ui-language ar > "$env:RUNNER_TEMP\editor.html"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -IB -c "import base64,hashlib,sys; s=open(sys.argv[1],encoding='utf-16').read(); js=s.split('<script>',1)[1].rsplit('</script>',1)[0]; assert base64.b64encode(hashlib.sha256(js.encode()).digest()).decode() in s, 'the saved page script no longer matches its hash'; print('saved page ok')" "$env:RUNNER_TEMP\editor.html"
+          python -IB feature-atlas/run.py trace --root .\examples\booking --scope src --feature confirm-booking --format interactive --ui-language ar > "$env:RUNNER_TEMP\explorer.html"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -IB -c "import base64,hashlib,sys; pages=[open(p,encoding='utf-16').read() for p in sys.argv[1:]]; assert all(base64.b64encode(hashlib.sha256(s.split('<script>',1)[1].rsplit('</script>',1)[0].encode()).digest()).decode() in s for s in pages), 'a saved page script no longer matches its hash'; print(len(pages), 'saved pages ok')" "$env:RUNNER_TEMP\editor.html" "$env:RUNNER_TEMP\explorer.html"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Check isolated Dart startup and run integration tests where supported
         if: matrix.python == '3.14'

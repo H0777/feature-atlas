@@ -6,6 +6,7 @@ import json
 
 import precision
 from editor_page import CSS, JS
+from explorer import ascii_script
 
 _RANK = {"high": 3, "medium": 2, "low": 1}
 
@@ -48,13 +49,6 @@ def model(q, map_path, nodes=None):
     )
 
 
-def _ascii_script(text):
-    # Every non-ASCII character in the script sits inside a string literal or comment.
-    units = text.encode("utf-16-be")
-    codes = (int.from_bytes(units[i : i + 2], "big") for i in range(0, len(units), 2))
-    return "".join(chr(c) if c < 128 else f"\\u{c:04x}" for c in codes)
-
-
 def render(document, language="en"):
     # The page is pure ASCII on purpose. Windows PowerShell re-encodes redirected
     # output, which would change the script and make its CSP hash block it.
@@ -67,7 +61,7 @@ def render(document, language="en"):
     )
     if len(data.encode()) > 16 << 20:
         raise ValueError("editor page too large, narrow the scope")
-    script = _ascii_script(JS)
+    script = ascii_script(JS)
     sha = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
     lang, direction = ("ar", "rtl") if language == "ar" else ("en", "ltr")
     return f"""<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">

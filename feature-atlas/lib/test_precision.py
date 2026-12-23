@@ -1,5 +1,6 @@
 """Cross-feature acceptance and negative cases for the optional 0.6.0 surfaces."""
 
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -324,6 +325,10 @@ class Precision(unittest.TestCase):
         self.assertIn("default-src 'none'", text)
         self.assertNotIn("innerHTML", text)
         self.assertNotIn('src="http', text)
+        self.assertTrue(text.isascii(), "a shell that re-encodes redirected output must not change the page")
+        script = text.split("<script>", 1)[1].rsplit("</script>", 1)[0]
+        sha = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+        self.assertIn("script-src 'sha256-" + sha, text)
 
 
 class Unit(unittest.TestCase):
@@ -453,3 +458,12 @@ while True:
         page = explorer.render({"result": {"x": "</script><script>alert(1)</script>"}})
         self.assertNotIn("<script>alert", page)
         self.assertIn(r"\u003c/script", page)
+
+    def test_explorer_page_is_ascii_and_keeps_its_text(self):
+        import explorer
+
+        page = explorer.render({"result": {"x": "تأكيد الحجز 😀"}}, "ar")
+        self.assertTrue(page.isascii())
+        data = page.split('id="payload">', 1)[1].split("</script>", 1)[0]
+        self.assertEqual(json.loads(data)["result"]["x"], "تأكيد الحجز 😀")
+        self.assertIn("&#1576;&#1581;&#1579;", page, "Arabic labels outside the script stay readable")

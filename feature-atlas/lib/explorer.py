@@ -177,18 +177,28 @@ draw();
 """
 
 
+def ascii_script(text):
+    # Every non-ASCII character in a page script sits inside a string literal or comment.
+    units = text.encode("utf-16-be")
+    codes = (int.from_bytes(units[i : i + 2], "big") for i in range(0, len(units), 2))
+    return "".join(chr(c) if c < 128 else f"\\u{c:04x}" for c in codes)
+
+
 def render(document, language="en"):
+    # The page is pure ASCII on purpose. Windows PowerShell re-encodes redirected
+    # output, which would change the script and make its CSP hash block it.
     data = (
-        json.dumps(document, ensure_ascii=False, separators=(",", ":"))
+        json.dumps(document, ensure_ascii=True, separators=(",", ":"))
         .replace("<", r"\u003c")
         .replace(">", r"\u003e")
         .replace("&", r"\u0026")
     )
     if len(data.encode()) > 16 << 20:
         raise ValueError("interactive report too large, narrow the scope")
-    sha = base64.b64encode(hashlib.sha256(JS.encode()).digest()).decode()
+    script = ascii_script(JS)
+    sha = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
     lang, direction = ("ar", "rtl") if language == "ar" else ("en", "ltr")
-    return f"""<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">
+    page = f"""<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{sha}'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Feature Atlas · Explorer</title><style>{CSS}</style></head>
@@ -197,4 +207,6 @@ def render(document, language="en"):
 <div class="row" id="filters"><input id="query" type="search" aria-label="Search / بحث"><select aria-label="Language / اللغة" id="lang"></select><select aria-label="Evidence / الأدلة" id="level"></select></div>
 <div class="panel" id="view"></div><aside class="notice" id="warnings"><div id="note"></div></aside>
 <details><summary id="details"></summary><pre id="raw"></pre></details></main>
-<script type="application/json" id="payload">{data}</script><script>{JS}</script></body></html>"""
+<script type="application/json" id="payload">{data}</script><script>{script}</script></body></html>"""
+    # The script and data are ASCII already. Markup elsewhere takes character references.
+    return page.encode("ascii", "xmlcharrefreplace").decode("ascii")
