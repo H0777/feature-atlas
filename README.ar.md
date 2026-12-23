@@ -4,7 +4,7 @@
 
 تتبّع الميزة من قرار موثّق في Markdown إلى الكود الذي ينفّذها. أو ابدأ من ملف تغيّر لتعرف أي ميزات تحتاج إلى مراجعة ولماذا.
 
-[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](skills/feature-atlas/SKILL.md) · [توافق الخرائط في 0.10.0](skills/feature-atlas/references/usage-ar.md#تحديث-الخريطة-ضمن-المهمة) · [الإصدارات](https://github.com/H0777/feature-atlas/releases)
+[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](skills/feature-atlas/SKILL.md) · [توافق الخرائط في 0.10.1](skills/feature-atlas/references/usage-ar.md#تحديث-الخريطة-ضمن-المهمة) · [الإصدارات](https://github.com/H0777/feature-atlas/releases)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">
@@ -90,7 +90,7 @@ npx skills add H0777/feature-atlas --skill feature-atlas
 
 جرّب أن تسأل المساعد «إذا عدّلت ملف `src/notices.py` في مثال الحجز، ما الميزات التي أحتاج إلى إعادة اختبارها؟ افصل الروابط المباشرة عن استدعاءات الكود والميزات المخطط لها».
 
-يضيف [الإصدار 0.8.0](docs/validation-0.8.0.md) تدقيق المسودات بالعربية والإنجليزية وربط العبارات بأدلة قابلة لإعادة الفحص. جرّب [التدقيق الاختياري](feature-atlas/references/usage-ar.md#تدقيق-الإجابات-في-080) عبر `audit --suggest --ui-language ar`.
+يضيف [الإصدار 0.8.0](docs/validation-0.8.0.md) تدقيق المسودات بالعربية والإنجليزية وربط العبارات بأدلة قابلة لإعادة الفحص. جرّب [التدقيق الاختياري](feature-atlas/references/usage-ar.md#تدقيق-الإجابات-في-0101) عبر `audit --suggest --ui-language ar`.
 
 اختبرنا **الإصدار السابق 0.5.0** على macOS وLinux بمعماريتَي ARM64 وx86_64، وعلى Windows Server 2025 مع Ubuntu عبر WSL 2. راجع [تفاصيل اختبارات الأنظمة والمساعدين](docs/validation-0.5.0.md).
 
