@@ -4,7 +4,7 @@
 
 تتبّع الميزة من قرار موثّق في Markdown إلى الكود الذي ينفّذها. أو ابدأ من ملف تغيّر لتعرف أي ميزات تحتاج إلى مراجعة ولماذا.
 
-[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](skills/feature-atlas/SKILL.md) · [توافق الخرائط في 0.9.0](skills/feature-atlas/references/usage-ar.md#تحديث-الخريطة-ضمن-المهمة) · [الإصدارات](https://github.com/H0777/feature-atlas/releases)
+[English](README.md) · [جرّب الخريطة](#جرّب-الخارطة-وحدها) · [إعداد تحليل الكود](feature-atlas/references/usage-ar.md) · [ملف المهارة](skills/feature-atlas/SKILL.md) · [توافق الخرائط في 0.10.0](skills/feature-atlas/references/usage-ar.md#تحديث-الخريطة-ضمن-المهمة) · [الإصدارات](https://github.com/H0777/feature-atlas/releases)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">
@@ -156,7 +156,7 @@ DEMO=examples/booking
 
 ## عدّل الخارطة على مخطط
 
-خارطة الميزات كلها في صفحة واحدة: ترتّبها وتعدّلها على المخطط، ثم تحفظ التعديلات بعد مراجعتها. الأمران `editor` و`apply-changes` ليسا في إصدار 0.9.0، ويحتاجان نسخة من المستودع تضمّهما.
+خارطة الميزات كلها في صفحة واحدة: ترتّبها وتعدّلها على المخطط، ثم تحفظ التعديلات بعد مراجعتها. الأمران `editor` و`apply-changes` جديدان في إصدار 0.10.0.
 
 ![محرر المخطط: الميزات وروابطها، وملفات الكود، ولوحة تعديل الميزة المختارة](docs/editor-preview-ar.jpg)
 
@@ -200,6 +200,7 @@ DEMO=examples/booking
 - إذا عدّل غيرك سجلًا بعد فتح الصفحة يُرفض الحفظ بدل أن يُكتب فوقه.
 - مسار مصدر جديد يحتاج `--scope` يضم ذلك الملف.
 - أماكن المربعات تُحفظ في `feature-atlas-layout.json` خارج تاريخ الخارطة.
+- على Windows PowerShell انسخ ملف التغييرات إلى المشروع ومرّر اسمه `--input atlas-demo-map-changes.json`. تمريره عبر الأنبوب قد يُتلف النص العربي.
 
 **حدود هذه النسخة:** لا يمكن حذف ميزة محفوظة أو تغيير معرّفها، ولا بد لكل ميزة من رابط واحد على الأقل. [التفاصيل](feature-atlas/references/usage-ar.md#محرر-المخطط).
 

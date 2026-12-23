@@ -2,7 +2,7 @@ name: Feature Atlas isolated language servers
 on:
   workflow_dispatch:
   push:
-    branches: [validation/0.9.0]
+    branches: [validation/0.10.0]
 permissions:
   contents: read
 jobs:

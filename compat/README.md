@@ -1,4 +1,4 @@
-# Feature Atlas 0.9.0 and existing maps
+# Feature Atlas 0.10.0 and existing maps
 
 Feature Atlas now handles the in-task workflow previously provided by `living-feature-map`. Projects that explicitly requested those updates keep that behavior. Other projects default to manual updates. See [the workflow](../skills/feature-atlas/SKILL.md#maintain-a-feature-map-in-the-same-task) for writer roles and recovery.
 

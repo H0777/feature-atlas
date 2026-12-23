@@ -2,7 +2,7 @@
 
 Trace a feature from a Markdown decision to the code that implements it. Start from a changed file to see which features to review and why.
 
-[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](skills/feature-atlas/SKILL.md) · [0.9.0 map compatibility](compat/README.md) · [Releases](https://github.com/H0777/feature-atlas/releases)
+[العربية](README.ar.md) · [Try the demo](#try-the-map-first) · [Set up code analysis](feature-atlas/README.md#set-up-a-trusted-tool-checkout) · [Agent skill](skills/feature-atlas/SKILL.md) · [0.10.0 map compatibility](compat/README.md) · [Releases](https://github.com/H0777/feature-atlas/releases)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/trace-f-cover.svg">
@@ -130,7 +130,7 @@ Choose only source files or directories you're authorized to inspect. A missing 
 
 ## Edit the map in a diagram
 
-See the whole feature map on one page, arrange and edit it, then save the edits after reviewing them. `editor` and `apply-changes` are not in the 0.9.0 release. They need a checkout that includes them.
+See the whole feature map on one page, arrange and edit it, then save the edits after reviewing them. `editor` and `apply-changes` are new in 0.10.0.
 
 ![Map editor showing features, their links, the mapped code files and the panel for the selected feature](docs/editor-preview-en.jpg)
 
@@ -174,6 +174,7 @@ This preview writes nothing. To save, take `token` from `read` and repeat with t
 - A record that somebody else changed after the page opened refuses the save.
 - A new source path needs a `--scope` that contains the file.
 - Box positions go to `feature-atlas-layout.json`, outside the map history.
+- On Windows PowerShell, copy the changes file into the project and pass its name, `--input atlas-demo-map-changes.json`. Piping it can damage non-English text.
 
 **Limits of this version:** saved features cannot be deleted or have their ID changed, and every feature needs at least one link. See the [details](feature-atlas/README.md#edit-the-map-in-a-diagram).
 

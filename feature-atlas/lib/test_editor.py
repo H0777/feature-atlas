@@ -128,6 +128,7 @@ class Editor(unittest.TestCase):
     def test_page_is_offline_read_only_and_carries_no_write_token(self):
         html, model = self.page('--ui-language', 'ar', '--scope', 'src', '--bindings', 'feature-atlas-targets.json')
         self.assertIn('<html lang="ar" dir="rtl">', html)
+        self.assertTrue(html.isascii(), 'a shell that re-encodes redirected output must not change the page')
         script = html.split('<script>', 1)[1].rsplit('</script>', 1)[0]
         self.assertIn("script-src 'sha256-" + base64.b64encode(hashlib.sha256(script.encode()).digest()).decode(), html)
         self.assertIn("default-src 'none'", html)
